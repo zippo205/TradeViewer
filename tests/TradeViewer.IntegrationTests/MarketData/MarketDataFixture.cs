@@ -29,7 +29,7 @@ public sealed class MarketDataFixture : IDisposable
 
         Store = new SqliteCandleStore(Database, Workspace.Clock);
         Files = new AssetFiles(Workspace.Locations);
-        Importer = new AssetImporter(Files, new BinanceCandleFileReader(), Store, NullLogger<AssetImporter>.Instance);
+        Importer = new AssetImporter(Files, new CandleFileReaders(new BinanceCandleFileReader(), new HeaderCandleFileReader()), Store, NullLogger<AssetImporter>.Instance);
     }
 
     public WorkspaceFixture Workspace { get; } = new WorkspaceFixture();
@@ -117,9 +117,9 @@ public sealed class MarketDataFixture : IDisposable
 
     private int _writes;
 
-    public IReadOnlyList<Candle> Candles(string symbol, Timeframe timeframe)
+    public IReadOnlyList<Candle> Candles(string symbol, Timeframe timeframe, string source = "binance")
     {
-        return Store.GetCandles(new SeriesKey("binance", symbol, timeframe), null, 5000);
+        return Store.GetCandles(new SeriesKey(source, symbol, timeframe), null, 5000);
     }
 
     public void Dispose()

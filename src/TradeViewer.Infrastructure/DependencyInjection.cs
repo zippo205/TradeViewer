@@ -69,7 +69,9 @@ public static class DependencyInjection
             provider.GetRequiredService<ILogger<MarketDataDatabase>>()));
         services.AddSingleton<ICandleStore, SqliteCandleStore>();
         services.AddSingleton<ICandleSeriesReader, CandleSeriesReader>();
-        services.AddSingleton<ICandleFileReader, BinanceCandleFileReader>();
+        services.AddSingleton<BinanceCandleFileReader>();
+        services.AddSingleton<HeaderCandleFileReader>();
+        services.AddSingleton<CandleFileReaders>();
         services.AddSingleton<ISymbolCatalog, EmbeddedSymbolCatalog>();
         services.AddHttpClient<IDownloaderClient, DownloaderClient>((provider, http) =>
         {

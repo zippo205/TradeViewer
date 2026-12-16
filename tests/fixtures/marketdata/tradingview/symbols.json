@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "symbols": {
+    "NASDAQ-AAPL": {
+      "assetClass": "stock",
+      "displayName": "Apple Inc.",
+      "tickSize": 0.01,
+      "currency": "USD",
+      "source": "tradingview",
+      "exchangeTimezone": "America/New_York",
+      "session": {
+        "type": "exchange",
+        "timeZone": "America/New_York",
+        "open": "09:30",
+        "close": "16:00"
+      },
+      "sourceTimeframes": [
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w"
+      ]
+    },
+    "XETR-SAP": {
+      "assetClass": "stock",
+      "displayName": "SAP SE",
+      "tickSize": 0.02,
+      "currency": "EUR",
+      "source": "tradingview",
+      "exchangeTimezone": "Europe/Berlin",
+      "session": {
+        "type": "exchange",
+        "timeZone": "Europe/Berlin",
+        "open": "09:00",
+        "close": "17:30"
+      },
+      "sourceTimeframes": [
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w"
+      ]
+    }
+  }
+}

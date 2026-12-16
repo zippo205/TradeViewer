@@ -6,7 +6,7 @@
 Epic:     Stocks and ETFs (P1 - Workstation)
 Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
 Branch:   feature/stock-support
-Next:     step 1 rest (sync the five folders into ~/marketdata once downloaded, fixtures), step 3
+Next:     step 4
 Baseline: docs as of commit abdd122 (main)
 ```
 
@@ -218,5 +218,22 @@ Step 1     five symbols subscribed under tradeviewer-dev on the Pi (XETR:SAP, NA
            NYSE:BRK.B, AMEX:SPY, XETR:EUNL; 15m/1h from 2025-12-16, clipped to 2026-03-01 US and
            2026-05-09 Xetra for 15m; 1d/1w complete; no 4h). Lookups and subscription answers
            recorded for step 4. The catalog still serves the old list until 2026-12-17 08:02 UTC.
+```
+
+# Result of Steps 1 and 3 (2026-12-16)
+
+```text
+Step 1     the five folders downloaded on the Pi (no confirmed gaps) and copied into
+           ~/marketdata/tradingview (17 MB, manifests left out); symbols.json of the Pi replaces
+           the old one there (TEAM and TSLA stay as folders, unused). Fixtures (112 kB) in
+           tests/fixtures/marketdata/tradingview: SAP 15m/1h/1d/1w (with the European summer time
+           change in 1h, 2026-03-27/30) and AAPL (the US change, 2026-03-06/09), symbols.json.
+           SAP on 2026-12-15 shows the Downloader's example: 15m close 183.42, 1d close 183.58.
+Step 3     HeaderCandleFileReader (columns by name, ISO 8601 UTC with Z, empty values only in
+           optional columns, header required); CandleFileReaders picks the reader by source
+           (binance; tradingview and yahoo: header); AssetImporter refuses the files of a source
+           without a known format (MD6). The port ICandleFileReader stays one format.
+Tests      HeaderCandleFileReaderTests (14, on the real fixtures and written files),
+           TradingViewImportTests (SAP imported in 15m/1h/1d/1w, no errors).
 ```
 

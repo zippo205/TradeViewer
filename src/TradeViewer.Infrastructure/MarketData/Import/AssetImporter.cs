@@ -4,6 +4,8 @@ using TradeViewer.Application.Abstractions.Messaging;
 using TradeViewer.Domain.Assets;
 using TradeViewer.Domain.MarketData;
 
+using TradeViewer.Infrastructure.MarketData.Files;
+
 namespace TradeViewer.Infrastructure.MarketData.Import;
 
 /// <summary>
@@ -17,14 +19,14 @@ public sealed class AssetImporter
     public const int BatchSize = 200;
 
     private readonly AssetFiles _files;
-    private readonly ICandleFileReader _reader;
+    private readonly CandleFileReaders _readers;
     private readonly ICandleStore _store;
     private readonly ILogger<AssetImporter> _logger;
 
-    public AssetImporter(AssetFiles files, ICandleFileReader reader, ICandleStore store, ILogger<AssetImporter> logger)
+    public AssetImporter(AssetFiles files, CandleFileReaders readers, ICandleStore store, ILogger<AssetImporter> logger)
     {
         _files = files;
-        _reader = reader;
+        _readers = readers;
         _store = store;
         _logger = logger;
     }
@@ -125,9 +127,13 @@ public sealed class AssetImporter
     private int Import(SeriesKey series, IReadOnlyList<SourceFile> files)
     {
         var imports = new List<FileImport>(files.Count);
+        var reader = _readers.For(series.Source);
         foreach (var file in files)
         {
-            var result = _reader.Read(file.Path, file.File);
+            var result = reader == null
+                ? Result.Failure<IReadOnlyList<Candle>>(Error.InvalidData(
+                    "candleFile.unknownFormat", file.File.Name + ": the file format of the source " + series.Source + " is not known"))
+                : reader.Read(file.Path, file.File);
             if (result.IsSuccess)
             {
                 imports.Add(new FileImport(file.File, file.SizeBytes, file.Modified, result.Value, null));
