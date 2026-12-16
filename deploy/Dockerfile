@@ -31,9 +31,9 @@ RUN dotnet publish src/TradeViewer.Api/TradeViewer.Api.csproj \
 # 3) Runtime
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 
-# curl for the health check only
+# curl for the health check; tzdata for the exchange sessions (Europe/Berlin, America/New_York)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

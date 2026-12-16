@@ -211,18 +211,29 @@ The clock is the built-in `TimeProvider`.
 ```text
 SymbolInfo          source, symbol (the folder name), ticker at the source (sourceSymbol, for
                     binance the same), display name, asset class, tick size, session, source
-                    timeframes: what a source says about a symbol
+                    timeframes, currency and exchange (both only for stocks and ETFs; the exchange
+                    comes from the catalog entry, decision 0016): what a source says about a symbol
+AssetTimeframes     the timeframes an asset has: the source's, without 4h for exchange hours
+                    (decisions 0008, 0015)
 Asset               SymbolInfo, AssetHistory, position in its watchlist, subscription sent
 AssetHistory        first day per timeframe, or none for the complete history (AS3)
 HistorySettings     default history per timeframe: complete or a number of days (AS3)
 AssetClass          Crypto, Stock, Etf, Forex, Commodity; also the watchlist of the asset
-Session             Continuous, Exchange (time zone, open, close), NewYorkClose
+Session             Continuous, Exchange (time zone, open, close), NewYorkClose; Periods gives its
+                    CandlePeriods
+CandlePeriods       where the candles of a session start and end (MD9): Continuous (UTC grid) or
+                    Exchange: intraday periods counted from the open in the offset of that day, the
+                    last one cut at the close (a 30-minute 1h bar in New York); 1d labelled 00:00
+                    UTC of the trading date, 1w its Monday; trading date, session open and close
 Timeframe           15m, 1h, 4h, 1d, 1w (later 1m, 5m, 12h, 1M); the same codes everywhere
 Candle              open time (Unix seconds, UTC), open, high, low, close, volume
 SeriesKey           source, symbol, timeframe: the candles of one asset in one timeframe
 TimeframeAggregator builds a timeframe, or only its current candle, from a lower one along the session (MD3, MD8);
-                    built so far: the current candle for a continuous session
-CandleFileRules     file name -> period, row validation (see downloader-interface.md)
+                    built so far: the current candle, with the CandlePeriods of the asset
+RowFigures          last close and change of a watchlist row (AS6); for exchange hours against the
+                    previous trading day's daily candle, the day's own daily close once it exists
+CandleFileRules     file name -> period, row validation (see downloader-interface.md); the format of
+                    the rows is read per source (chapter 6)
 
 Indicator           Sma, Ema, BollingerBands, Rsi, Macd, Atr: candles + parameters -> named lines, one
                     double? per candle, as TradingView's built-in scripts calculate them (seeds included);
@@ -269,7 +280,9 @@ add asset     ticker picked from the catalog -> lookup -> PUT subscription (clie
               nothing is stored unless the Downloader accepted the subscription (AS2)
 sync          MarketDataSyncService, per asset, aligned to the clock (MD2):
                 due at every close of the asset's smallest timeframe + 30 s (the Downloader's
-                cycle starts at :00:30, :15:30 ... UTC); then every PollSeconds until the symbol
+                cycle starts at :00:30, :15:30 ... UTC); for exchange hours only from the
+                open until an hour after the close, Monday to Friday in the exchange's time
+                zone (holidays are not known: the sync checks and finds nothing); then every PollSeconds until the symbol
                 status shows a greater lastChange and the next poll shows no further one (a
                 cycle writes several timeframes one after the other), at most
                 PollWindowMinutes; all the time while the Downloader still downloads history
@@ -300,15 +313,22 @@ remove asset  switch off its analysis at EWTS if on -> DELETE subscription -> de
 - The symbols offered when adding an asset come from the Downloader's symbol catalog
   (`IDownloaderClient.SearchAsync`), searched while the user types (250 ms after the last key,
   `limit` 50, "type more" when the answer is truncated); only the sources in
-  `SymbolSources.Chartable` are offered (binance, until the header format and trading sessions
-  can be read). Without the Downloader they come from `ISymbolCatalog`, a file per source shipped
-  with the application (embedded in Infrastructure, `MarketData/Symbols/<source>.json`, the
-  format of the Downloader's `symbols.json`, `binance.json` with the 13 symbols of the frozen
-  copy). Picking a symbol looks it up at the Downloader by its ticker before it is added. The
-  asset keeps the ticker (`assets.source_symbol`) and sends it with every subscription (AS7).
+  `SymbolSources.Chartable` are offered (binance and tradingview, decision 0016). Without the
+  Downloader they come from `ISymbolCatalog`, a file per source shipped with the application
+  (embedded in Infrastructure, `MarketData/Symbols/<source>.json`, the format of the Downloader's
+  `symbols.json`, `binance.json` with the 13 symbols of the frozen copy; there is none for
+  tradingview). A stock or ETF is added only through the Downloader: its lookup is the only place
+  with its session and currency, so without the Downloader adding one is refused
+  (`asset.needsDownloader`). Picking a symbol looks it up at the Downloader by its ticker before
+  it is added. The asset keeps the ticker (`assets.source_symbol`), the currency and the exchange
+  (script 0008) and sends the ticker with every subscription (AS7).
 - The default history is a user setting in the workspace (AS3): days per timeframe or complete. The start days of an asset are fixed when it is added. A complete
   history is sent to the Downloader as the start 1970-01-01, which it clips to the first day the
   source has (without a date its own defaults would apply).
+- The rows of a file are read by the reader of its source (`CandleFileReaders`): binance by
+  `BinanceCandleFileReader` (headerless, times in microseconds), tradingview and yahoo by
+  `HeaderCandleFileReader` (`timestamp,open,high,low,close,volume`, columns found by name, ISO UTC
+  times). A source without a reader is refused when the asset is imported.
 - All writes of candles are done by one background worker (`ImportService`) in the order they
   were asked for: rescan, rebuild, import of named files, delete. Per asset the large timeframes
   come first and within a timeframe the newest files, 200 files per transaction, so a timeframe
@@ -386,8 +406,12 @@ GET /api/candles/{source}/{symbol}/{timeframe}?to={time}&limit={n}
   candles are not stored. Built with the stock and Forex sources; binance delivers every
   timeframe.
 - The current candle (MD8) is built on read from the closed candles of the smallest stored
-  timeframe after the last closed candle of the requested one and appended as the last
-  element; the response carries `"partial": true` then. It is not stored. `CandlesUpdated`
+  timeframe after the last closed candle of the requested one, along the session
+  (`CandlePeriods`), and appended as the last element; the response carries `"partial": true`
+  then. For exchange hours (decision 0016) the current week is built from the week's closed
+  daily candles of the 1d file plus the current day, because the source's days carry the
+  closing auction and the volume of all venues; the volume of the current 1d and 1w candle is
+  sent as null, because the intraday candles hold only a part of it. It is not stored. `CandlesUpdated`
   of the smallest timeframe also tells open charts of higher timeframes to reload their last
   candle. Indicators use the same series including the current candle.
 - Indicators are calculated on request from the stored candles and returned in the same column
@@ -570,7 +594,7 @@ Times are ISO 8601 UTC except in the column arrays of candles and indicators.
 /api/symbols/{source}?q=                      symbols that can be added: the Downloader's catalog, or the
                                               fixed list without the Downloader; answers truncated
 /api/symbols/{source}/{sourceSymbol}          look one up at the Downloader: tick size, session, earliest dates
-/api/assets                                   list, add
+/api/assets                                   list, add (with the exchange of the catalog entry, decision 0016)
 /api/assets/{source}/{symbol}                 get (loading progress, available timeframes, confirmed gaps per timeframe as
                                               /api/gaps gives them), remove; /history put changes the history
 /api/assets/{source}/{symbol}/rescan          reload the files; /rebuild deletes the candles and imports again (MD5)
@@ -757,7 +781,10 @@ context menu; the bar of the selected drawing does what one would.
 - The module draws what belongs to the canvas itself: the legend with the values under the
   crosshair, the jump-to-latest button and the message in place of a chart without data. Volume is
   a histogram in the lower fifth of the candle pane on its own hidden scale, as in TradingView;
-  the current candle is drawn paler (MD8). The chart follows the light or dark setting of the system.
+  the current candle is drawn paler (MD8); a candle without volume (null, the current day or week
+  of a stock) has an empty place in the histogram and no volume in the legend. The chart follows
+  the light or dark setting of the system. The title line names the source and, for stocks and
+  ETFs, the exchange and the currency (CH1).
 - Visible range (CH3): the number of visible candles is kept. At the latest candles the view stays
   there with its space to the right; scrolled back within one asset the time at the right edge is
   kept; another asset always shows its latest candles. A new chart shows 150 candles and 8 bars of
@@ -873,7 +900,8 @@ context menu; the bar of the selected drawing does what one would.
   page; Web saves them, with their level, into the expert file instead of the workspace. What a
   level holds is drawn on its own timeframe and the lower ones (SC21). Toolbars, the instance selector and the corner display (OV5) are
   Blazor components next to the canvas.
-- The range tool of the chart page (SC22, `tools/rangeSelection.ts`, `primitives/rangeBand.ts`):
+- The range tool of the chart page (SC22, `tools/rangeSelection.ts`, `primitives/rangeBand.ts`;
+  not offered for an asset with exchange hours, decision 0016):
   a press starts a band at the candle under the pointer, the band follows the pointer by whole
   candles, letting go reports the open times of the first and the last candle (rangeSelected)
   and puts the tool away. It is one more target of `PointerInput`, before the drawings; choosing
@@ -898,8 +926,8 @@ marketdata.db    candle store (see 6)      cache, may be deleted
 workspace.db     what the user creates     backed up, upgraded, never deleted
 ```
 
-Workspace tables: assets (with their position in the watchlist, their history per timeframe and
-the unsubscriptions still to be sent), chart settings per asset,
+Workspace tables: assets (with their position in the watchlist, their history per timeframe,
+currency and exchange (script 0008) and the unsubscriptions still to be sent), chart settings per asset,
 indicator templates (script 0007, name unique whatever the case), drawings, Fibonacci presets, EWTS instances (with the last seen change
 and alert numbers), settings (default history, last chart).
 

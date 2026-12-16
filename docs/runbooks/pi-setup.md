@@ -23,6 +23,9 @@ Layout    /home/admin/trading/TradeViewer    code: one git clone (compose files,
 Port      8080 (http only, no authentication: never forward it on the router)
 Memory    512 MB limit of the container (NF9); about 26 MB measured idle on amd64
 User      admin (uid/gid 1000) in the container, so it can write /data/tradeviewer
+Downloader DOWNLOADER_ENABLED=true: without it no stock or ETF can be added (their session and
+          currency come only from the Downloader's lookup, decision 0016)
+Time zones tzdata in the image (Dockerfile): the sessions of New York and Xetra are read from it
 ```
 
 Rules, as for every application on the Pi:

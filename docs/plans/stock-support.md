@@ -6,7 +6,7 @@
 Epic:     Stocks and ETFs (P1 - Workstation)
 Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
 Branch:   feature/stock-support
-Next:     step 6
+Next:     step 7: the owner's look; then approval, Pi with the owner's go-ahead
 Baseline: docs as of commit abdd122 (main)
 ```
 
@@ -277,5 +277,53 @@ Tests      reader on the SAP fixtures plus a written 15m file of 2026-12-16 (cur
            09:00 Berlin, current day without volume, the week from Monday's and Tuesday's
            official days plus Wednesday, no 4h); handler (AAPL: the current day's volume null);
            schedule (Xetra winter and summer, after the close, the weekend).
+```
+
+# Result of Step 6 (2026-12-16)
+
+```text
+Chart      CandleColumns.v and Bar.volume may be null: the histogram gets an empty place, the
+module     legend leaves out "Vol" (Vitest: bars.test.ts). typecheck and 253 tests pass.
+Web        the picker offers binance and tradingview, shows exchange and currency of a match and
+           of the chosen symbol, and sends the exchange of the catalog entry with the add (P5);
+           assets list with exchange and currency; watchlist row with the currency after the
+           close; chart title "SAP SE  tradingview · Xetra · EUR" (AssetLabels, unit test);
+           timeframe buttons are the asset's (no 4h); the range tool (SC22) is neither shown nor
+           enabled for exchange hours.
+Browser    checked in the dev run of step 7 against the Pi's Downloader instead of a fake one
+           (Q1 allows it): SAP 1d, the assets page and the Stocks watchlist, no console errors.
+```
+
+# Result of Step 7 (2026-12-16)
+
+```text
+Dev run    WSL, fresh workspace in the scratchpad, Downloader of the Pi with client
+           tradeviewer-dev, frozen copy brought up to date by rsync (read only on the Pi).
+           At start AS7 ended the five dev subscriptions (no assets in the new workspace); they
+           were added again through the Api with their exchange and subscribed anew without 4h,
+           with no more history than the Downloader held (15m 90 days, 1h 2025-12-16, 1d/1w
+           complete). Import of the five within seconds.
+           SAP at 15:40 UTC: 1d ends with the current day 183 / 183 / 178.24 / 178.82, volume
+           null, after Tuesday's official 183.58; 1w = Monday and Tuesday from the 1d file plus
+           today (high 185.78, volume null); 4h 422; row 178.82 EUR -2.59 % against 183.58.
+           The catalog of today is still the old list (no Xetra, no currency): searching Xetra
+           in the picker waits for the new list of 2026-12-17 08:02 UTC; the lookup already
+           gives currency and session.
+Sync       followed 15:42-16:18 UTC, the frozen copy rsynced every minute: the 15:30 candles of
+           SAP and AAPL were served at 16:01, the 15:45 ones at 16:16 (data about 15 minutes
+           late, as the Downloader says); no errors in the log.
+NF1/NF2    WSL, tools/browser/measure-stock.mjs (SAP and AAPL, 15m/1h/1d/1w): click to paint
+           worst 117 ms, median 78 ms (target 150 ms); zoom, pan and crosshair at 60 fps without
+           a request. On the Pi only with the owner's go-ahead.
+Docker     tzdata installed explicitly in the runtime image (the base image has it too, 2026f);
+           the amd64 image builds and holds Europe/Berlin and America/New_York.
+Docs       architecture 5 (SymbolInfo, AssetTimeframes, CandlePeriods, RowFigures), 6 (readers
+           per source, sync window, current candle of stocks, no adding without the Downloader),
+           9 (add with exchange), 10 (null volume, title line, no range tool), 11 (script 0008);
+           README (adding a stock needs the Downloader); runbook section 1 (Downloader, tzdata);
+           knowledge (TradeViewer charts tradingview).
+Open       the owner's look; recording the new tradingview catalog after 2026-12-17 08:02 UTC
+           (a test with a recorded answer); the tradeviewer-dev subscriptions end when the epic
+           is done; Pi deployment with DOWNLOADER_ENABLED=true after the owner's go-ahead.
 ```
 

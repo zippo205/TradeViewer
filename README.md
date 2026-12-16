@@ -34,7 +34,8 @@ Every piece of information has one home:
 
 - Node.js 22.12 or later (24 recommended), at build time only (chart module; Vitest 5 needs it)
 - The Downloader's output root (or a frozen copy of it) readable on this machine; its control
-  API is needed only when `MarketData:Downloader:Enabled` is true
+  API is needed only when `MarketData:Downloader:Enabled` is true, which adding a stock or ETF
+  requires
 
 ## Build, Test, Run
 

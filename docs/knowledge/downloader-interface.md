@@ -9,7 +9,8 @@ the original; this document is TradeViewer's view of it, last compared on 2026-1
 
 Scope today: crypto from `binance`, and US and Xetra stocks and ETFs from `tradingview` (the
 Downloader's stock source for the starting phase, its decision 0007 amended 2026-12-16; deployed
-on home8). TradeViewer charts only binance so far. `yahoo` stays a test and comparison source.
+on home8). TradeViewer charts binance and tradingview (decision 0016). `yahoo` stays a test and
+comparison source.
 Forex is prepared at the Downloader and switched off.
 
 TradingView is an unofficial source: when it changes or blocks its endpoint, the source is
