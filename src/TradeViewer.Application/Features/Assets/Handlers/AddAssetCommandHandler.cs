@@ -58,7 +58,8 @@ public sealed class AddAssetCommandHandler : ICommandHandler<AddAssetCommand, As
                 return lookup.Error;
             }
 
-            info = lookup.Value.Info;
+            // The lookup does not name the exchange; it comes from the catalog entry the user picked (decision 0016).
+            info = lookup.Value.Info with { Exchange = string.IsNullOrWhiteSpace(command.Exchange) ? null : command.Exchange };
         }
         else
         {
@@ -66,7 +67,10 @@ public sealed class AddAssetCommandHandler : ICommandHandler<AddAssetCommand, As
             var listed = _catalog.Find(command.Source, command.Symbol);
             if (listed == null)
             {
-                return AssetErrors.UnknownSymbol(command.Source, command.Symbol);
+                // tradingview has no fixed list: its stocks and ETFs are added while the Downloader is reachable (AS2).
+                return _catalog.Sources.Contains(command.Source)
+                    ? AssetErrors.UnknownSymbol(command.Source, command.Symbol)
+                    : AssetErrors.NeedsDownloader(command.Source);
             }
 
             if (!_folders.HasFolder(listed.Source, listed.Symbol))
@@ -83,7 +87,7 @@ public sealed class AddAssetCommandHandler : ICommandHandler<AddAssetCommand, As
         }
 
         var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
-        var history = (await _historySettings.GetAsync(cancellationToken)).StartingAt(today, info.SourceTimeframes);
+        var history = (await _historySettings.GetAsync(cancellationToken)).StartingAt(today, AssetTimeframes.Of(info));
 
         if (_downloader.Enabled)
         {

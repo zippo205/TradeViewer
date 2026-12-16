@@ -6,7 +6,7 @@
 Epic:     Stocks and ETFs (P1 - Workstation)
 Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
 Branch:   feature/stock-support
-Next:     step 4
+Next:     step 5
 Baseline: docs as of commit abdd122 (main)
 ```
 
@@ -235,5 +235,29 @@ Step 3     HeaderCandleFileReader (columns by name, ISO 8601 UTC with Z, empty v
            without a known format (MD6). The port ICandleFileReader stays one format.
 Tests      HeaderCandleFileReaderTests (14, on the real fixtures and written files),
            TradingViewImportTests (SAP imported in 15m/1h/1d/1w, no errors).
+```
+
+# Result of Step 4 (2026-12-16)
+
+```text
+Contracts  CatalogResponse and SymbolLookupResponse copied again (Currency; the rest unchanged).
+Domain     SymbolInfo.Currency and .Exchange (optional, at the end).
+Workspace  script 0008: assets.currency, assets.exchange (NULL for existing assets).
+Client     currency mapped from catalog and lookup; an exchange session whose time zone or hours
+           cannot be read is InvalidData at the lookup, so no asset is stored with it.
+Assets     tradingview chartable; AddAssetCommand/AddAssetRequest carry the exchange of the
+           picked catalog entry (P5); the history and the subscription have the asset's
+           timeframes (AssetTimeframes: no 4h for exchange hours); without the Downloader a
+           tradingview symbol is refused with asset.needsDownloader (AS2, no fixed list).
+Responses  SymbolResponse and SymbolDetailsResponse with Currency; AssetResponse and
+           WatchlistRowResponse with Currency, Exchange, ExchangeHours; watchlist figures along
+           the session (pulled forward from step 5).
+Fixtures   recorded-2026-12-16-lookup-XETR-SAP/NASDAQ-AAPL.json from the Pi;
+           catalog-tradingview-sap.json written from the interface document (the Pi's new
+           catalog is served from 2026-12-17 08:02 UTC; record it then).
+Tests      client (recorded SAP lookup, currency, unreadable time zone, catalog with exchange and
+           currency), repository (currency and exchange kept), handlers (a stock without 4h with
+           exchange and currency; tradingview without the Downloader). The upgrade test from
+           version 6 now inserts its asset as that build did.
 ```
 

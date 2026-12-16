@@ -77,8 +77,7 @@ public class IndicatorStorageTests : IDisposable
         _workspace.Dispose();
         using var older = new WorkspaceFixture();
         older.StartUpTo(6);
-        var info = new SymbolInfo("binance", "BTCUSDT", "BTCUSDT", AssetClass.Crypto, 0.01, Session.ContinuousUtc, Timeframes.All);
-        await older.Assets.AddAsync(info, History, CancellationToken.None);
+        older.InsertOlderAsset("BTCUSDT"); // as the build of version 6 wrote it
         await older.ChartSettings.SetAsync("binance", "BTCUSDT", new ChartSettings(true), CancellationToken.None);
 
         older.Start();
@@ -88,7 +87,8 @@ public class IndicatorStorageTests : IDisposable
 
         Assert.True(read!.DrawingsHidden);
         Assert.Single(await older.Templates.GetAllAsync(CancellationToken.None));
-        Assert.Contains(older.Store.List(), backup => backup.Name.EndsWith("-before-v7.db", StringComparison.Ordinal));
+        var latest = WorkspaceSchema.FromEmbeddedScripts().LatestVersion;
+        Assert.Contains(older.Store.List(), backup => backup.Name.EndsWith("-before-v" + latest + ".db", StringComparison.Ordinal));
     }
 
     [Fact]

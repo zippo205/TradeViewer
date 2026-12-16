@@ -76,6 +76,7 @@ public sealed class GetSymbolDetailsQueryHandler : IQueryHandler<GetSymbolDetail
             earliest.OrderBy(pair => Timeframes.Seconds(pair.Key)).ToDictionary(
                 pair => Timeframes.Code(pair.Key),
                 pair => pair.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-            added));
+            added,
+            info.Currency));
     }
 }

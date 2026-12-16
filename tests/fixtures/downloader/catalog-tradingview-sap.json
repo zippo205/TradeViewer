@@ -1,0 +1,10 @@
+{
+  "source": "tradingview",
+  "refreshedAt": "2026-12-17T08:02:00Z",
+  "total": 2,
+  "truncated": false,
+  "symbols": [
+    { "sourceSymbol": "NYSE:SAP", "symbol": "NYSE-SAP", "displayName": "SAP SE ADS", "assetClass": "stock", "exchange": "NYSE", "currency": "USD" },
+    { "sourceSymbol": "XETR:SAP", "symbol": "XETR-SAP", "displayName": "SAP SE", "assetClass": "stock", "exchange": "Xetra", "currency": "EUR" }
+  ]
+}

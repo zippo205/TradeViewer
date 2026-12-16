@@ -20,6 +20,13 @@ public static class AssetErrors
         return Error.NotFound("symbol.notFound", symbol + " is not in the symbol list of " + source + ".");
     }
 
+    public static Error NeedsDownloader(string source)
+    {
+        return Error.Validation(
+            "asset.needsDownloader",
+            "The symbols of " + source + " are added while the Downloader is reachable; TradeViewer has no list of them.");
+    }
+
     public static Error NoData(string source, string symbol)
     {
         return Error.InvalidData(

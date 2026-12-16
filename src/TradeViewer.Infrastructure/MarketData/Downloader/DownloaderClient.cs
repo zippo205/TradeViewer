@@ -54,7 +54,7 @@ public sealed class DownloaderClient : IDownloaderClient
         }
 
         var symbols = result.Value.Symbols
-            .Select(symbol => new CatalogEntry(symbol.SourceSymbol, symbol.Symbol, symbol.DisplayName, symbol.AssetClass, symbol.Exchange))
+            .Select(symbol => new CatalogEntry(symbol.SourceSymbol, symbol.Symbol, symbol.DisplayName, symbol.AssetClass, symbol.Exchange, symbol.Currency))
             .ToList();
         return Result.Success(new CatalogPage(Utc(result.Value.RefreshedAt), result.Value.Total, result.Value.Truncated, symbols));
     }
@@ -232,6 +232,14 @@ public sealed class DownloaderClient : IDownloaderClient
                 + response.AssetClass + ", " + response.Session.Type + ").");
         }
 
+        if (sessionType == SessionType.Exchange && !IsSession(response.Session))
+        {
+            return Error.InvalidData(
+                "downloader.unknownValue",
+                "The Downloader describes the session of " + response.Symbol + " with a time zone or hours TradeViewer cannot read ("
+                + response.Session.TimeZone + ", " + response.Session.Open + "-" + response.Session.Close + ").");
+        }
+
         var timeframes = new List<Timeframe>();
         foreach (var code in response.SourceTimeframes)
         {
@@ -259,9 +267,29 @@ public sealed class DownloaderClient : IDownloaderClient
             (double)(response.TickSize ?? 0.01m),
             new Session(sessionType, response.Session.TimeZone, response.Session.Open, response.Session.Close),
             timeframes.OrderBy(Timeframes.Seconds).ToList(),
-            string.IsNullOrEmpty(response.SourceSymbol) || response.SourceSymbol == response.Symbol ? null : response.SourceSymbol);
+            string.IsNullOrEmpty(response.SourceSymbol) || response.SourceSymbol == response.Symbol ? null : response.SourceSymbol,
+            string.IsNullOrEmpty(response.Currency) ? null : response.Currency);
 
         return Result.Success(new SymbolLookup(info, earliest));
+    }
+
+    /// <summary>An exchange session TradeViewer can cut its candles along: a known time zone, open and close as HH:mm.</summary>
+    private static bool IsSession(SessionResponse session)
+    {
+        if (session.Open == null || session.Close == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            CandlePeriods.Exchange(session.TimeZone, session.Open, session.Close);
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException || ex is InvalidTimeZoneException || ex is FormatException)
+        {
+            return false;
+        }
     }
 
     private async Task<Result<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)

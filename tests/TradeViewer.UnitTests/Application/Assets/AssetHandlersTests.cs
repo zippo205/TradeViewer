@@ -142,6 +142,33 @@ public class AssetHandlersTests
     }
 
     [Fact]
+    public async Task A_stock_is_added_with_the_exchange_of_the_catalog_entry_its_currency_and_without_4h()
+    {
+        _downloader.LookupInfo = new SymbolInfo("tradingview", "XETR-SAP", "SAP SE", AssetClass.Stock, 0.02,
+            new Session(SessionType.Exchange, "Europe/Berlin", "09:00", "17:30"), Timeframes.All, "XETR:SAP", "EUR");
+        var handler = new AddAssetCommandHandler(_catalog, _assets, _settings, _downloader, _folders, _imports, Status(), _clock);
+
+        var result = await handler.HandleAsync(new AddAssetCommand("tradingview", "XETR-SAP", "XETR:SAP", "Xetra"), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(("EUR", "Xetra", true), (result.Value.Currency, result.Value.Exchange, result.Value.ExchangeHours));
+        Assert.Equal(new[] { Timeframe.M15, Timeframe.H1, Timeframe.D1, Timeframe.W1 }, _downloader.SubscribedHistory!.Timeframes);
+        Assert.Equal(new[] { Timeframe.M15, Timeframe.H1, Timeframe.D1, Timeframe.W1 }, _assets.Assets.Single().History.Timeframes);
+        Assert.Equal("Xetra", _assets.Assets.Single().Info.Exchange);
+    }
+
+    [Fact]
+    public async Task Without_the_Downloader_a_stock_cannot_be_added_because_tradingview_has_no_fixed_list()
+    {
+        _downloader.Enabled = false;
+
+        var result = await AddAsync("tradingview", "XETR-SAP");
+
+        Assert.Equal((ErrorType.Validation, "asset.needsDownloader"), (result.Error.Type, result.Error.Code));
+        Assert.Empty(_assets.Assets);
+    }
+
+    [Fact]
     public async Task Without_the_Downloader_an_asset_needs_its_folder_and_takes_the_metadata_of_the_list()
     {
         _downloader.Enabled = false;

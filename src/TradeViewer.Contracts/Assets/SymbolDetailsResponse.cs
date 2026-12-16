@@ -4,7 +4,8 @@ namespace TradeViewer.Contracts.Assets;
 /// The answer of GET /api/symbols/{source}/{sourceSymbol}: what the Downloader says about a symbol before it is
 /// added (AS2). Session is continuous, exchange or newYorkClose, with its time zone and, for an exchange, its
 /// opening hours (HH:mm). Timeframes are those the source provides; Earliest the first date per timeframe code
-/// (yyyy-MM-dd), empty without the Downloader. Added: it is an asset of TradeViewer already.
+/// (yyyy-MM-dd), empty without the Downloader. Added: it is an asset of TradeViewer already. Currency: the price
+/// currency, null when the source does not state it (decision 0016).
 /// </summary>
 public sealed record SymbolDetailsResponse(
     string Source,
@@ -19,4 +20,5 @@ public sealed record SymbolDetailsResponse(
     string? Close,
     IReadOnlyList<string> Timeframes,
     IReadOnlyDictionary<string, string> Earliest,
-    bool Added);
+    bool Added,
+    string? Currency = null);

@@ -8,6 +8,7 @@ public sealed record WatchlistResponse(string AssetClass, string Title, IReadOnl
 /// timeframe, null without candles. ChangePercent: against the previous daily close, null when there is none.
 /// Warning: why the asset needs a look (a file was not imported, the source has a gap), or null.
 /// Timeframes: the codes that can be charted. AnalysedBy: the EWTS instances that analyse the asset.
+/// Currency and Exchange: when known; ExchangeHours: the asset trades in exchange hours (decision 0016).
 /// </summary>
 public sealed record WatchlistRowResponse(
     string Source,
@@ -20,4 +21,7 @@ public sealed record WatchlistRowResponse(
     bool Loading,
     string? Warning,
     IReadOnlyList<string> Timeframes,
-    IReadOnlyList<string> AnalysedBy);
+    IReadOnlyList<string> AnalysedBy,
+    string? Currency = null,
+    string? Exchange = null,
+    bool ExchangeHours = false);

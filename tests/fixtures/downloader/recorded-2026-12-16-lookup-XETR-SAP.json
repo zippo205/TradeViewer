@@ -1,0 +1,30 @@
+{
+    "source": "tradingview",
+    "symbol": "XETR-SAP",
+    "sourceSymbol": "XETR:SAP",
+    "assetClass": "stock",
+    "displayName": "SAP SE",
+    "tickSize": 0.02,
+    "currency": "EUR",
+    "exchangeTimezone": "Europe/Berlin",
+    "session": {
+        "type": "exchange",
+        "timeZone": "Europe/Berlin",
+        "open": "09:00",
+        "close": "17:30"
+    },
+    "sourceTimeframes": [
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w"
+    ],
+    "earliest": {
+        "15m": "2026-05-09",
+        "1h": "2024-09-01",
+        "4h": "2020-01-31",
+        "1d": "1994-02-01",
+        "1w": "1994-01-31"
+    }
+}

@@ -34,4 +34,7 @@ public sealed class CatalogSymbolResponse
 
     /// <summary>The listing venue; null for crypto and forex.</summary>
     public string? Exchange { get; set; }
+
+    /// <summary>The price currency (USD, EUR); null for crypto and forex.</summary>
+    public string? Currency { get; set; }
 }

@@ -75,6 +75,54 @@ public class DownloaderClientTests
     }
 
     [Fact]
+    public async Task A_recorded_lookup_of_a_Xetra_stock_has_its_currency_and_its_session_in_Berlin()
+    {
+        _downloader.Answer("GET /api/v1/sources/tradingview/symbols/XETR%3ASAP", HttpStatusCode.OK, "recorded-2026-12-16-lookup-XETR-SAP.json");
+
+        var info = (await _downloader.NewClient().LookupAsync("tradingview", "XETR:SAP", CancellationToken.None)).Value.Info;
+
+        Assert.Equal("XETR-SAP", info.Symbol);
+        Assert.Equal("XETR:SAP", info.Ticker);
+        Assert.Equal("EUR", info.Currency);
+        Assert.Null(info.Exchange); // the lookup does not name it; the catalog entry does
+        Assert.Equal(new Session(SessionType.Exchange, "Europe/Berlin", "09:00", "17:30"), info.Session);
+        Assert.Equal(new[] { Timeframe.M15, Timeframe.H1, Timeframe.D1, Timeframe.W1 }, AssetTimeframes.Of(info));
+    }
+
+    [Fact]
+    public async Task A_lookup_without_a_currency_has_none()
+    {
+        _downloader.Answer("GET /api/v1/sources/binance/symbols/BTCUSDT", HttpStatusCode.OK, "lookup-BTCUSDT.json");
+
+        var info = (await _downloader.NewClient().LookupAsync("binance", "BTCUSDT", CancellationToken.None)).Value.Info;
+
+        Assert.Null(info.Currency);
+    }
+
+    [Fact]
+    public async Task An_exchange_session_with_a_time_zone_TradeViewer_cannot_read_is_invalid_data()
+    {
+        var recorded = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "downloader", "recorded-2026-12-16-lookup-XETR-SAP.json"));
+        _downloader.AnswerText("GET /api/v1/sources/tradingview/symbols/XETR%3ASAP", HttpStatusCode.OK, recorded.Replace("Europe/Berlin", "Mars/Olympus"));
+
+        var result = await _downloader.NewClient().LookupAsync("tradingview", "XETR:SAP", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Contains("Mars/Olympus", result.Error.Message);
+    }
+
+    [Fact]
+    public async Task A_search_of_the_tradingview_catalog_carries_exchange_and_currency()
+    {
+        _downloader.Answer("GET /api/v1/sources/tradingview/symbols?q=sap&limit=50", HttpStatusCode.OK, "catalog-tradingview-sap.json");
+
+        var page = (await _downloader.NewClient().SearchAsync("tradingview", "sap", 50, CancellationToken.None)).Value;
+
+        Assert.Equal(new CatalogEntry("NYSE:SAP", "NYSE-SAP", "SAP SE ADS", "stock", "NYSE", "USD"), page.Symbols[0]);
+        Assert.Equal(new CatalogEntry("XETR:SAP", "XETR-SAP", "SAP SE", "stock", "Xetra", "EUR"), page.Symbols[1]);
+    }
+
+    [Fact]
     public async Task A_lookup_where_ticker_and_folder_name_are_the_same_keeps_no_separate_ticker()
     {
         _downloader.Answer("GET /api/v1/sources/binance/symbols/BTCUSDT", HttpStatusCode.OK, "lookup-BTCUSDT.json");

@@ -46,7 +46,7 @@ public static class AssetEndpoints
             ICommandHandler<AddAssetCommand, AssetResponse> handler,
             CancellationToken cancellationToken) =>
         {
-            var result = await handler.HandleAsync(new AddAssetCommand(request.Source, request.Symbol, request.SourceSymbol), cancellationToken);
+            var result = await handler.HandleAsync(new AddAssetCommand(request.Source, request.Symbol, request.SourceSymbol, request.Exchange), cancellationToken);
             return result.ToHttpResult();
         });
 

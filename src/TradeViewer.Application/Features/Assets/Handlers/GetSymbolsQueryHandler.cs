@@ -74,7 +74,8 @@ public sealed class GetSymbolsQueryHandler : IQueryHandler<GetSymbolsQuery, Symb
                 entry.AssetClass,
                 added.Contains(entry.Symbol),
                 entry.SourceSymbol == entry.Symbol ? null : entry.SourceSymbol,
-                entry.Exchange))
+                entry.Exchange,
+                entry.Currency))
             .ToList();
         return Result.Success(new SymbolSearchResponse(symbols, page.Value.Total, page.Value.Truncated, true, page.Value.RefreshedAt));
     }

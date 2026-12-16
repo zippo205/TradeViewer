@@ -1,0 +1,30 @@
+{
+    "source": "tradingview",
+    "symbol": "NASDAQ-AAPL",
+    "sourceSymbol": "NASDAQ:AAPL",
+    "assetClass": "stock",
+    "displayName": "Apple Inc.",
+    "tickSize": 0.01,
+    "currency": "USD",
+    "exchangeTimezone": "America/New_York",
+    "session": {
+        "type": "exchange",
+        "timeZone": "America/New_York",
+        "open": "09:30",
+        "close": "16:00"
+    },
+    "sourceTimeframes": [
+        "15m",
+        "1h",
+        "4h",
+        "1d",
+        "1w"
+    ],
+    "earliest": {
+        "15m": "2026-03-01",
+        "1h": "2024-01-06",
+        "4h": "2016-08-24",
+        "1d": "1980-12-01",
+        "1w": "1980-12-01"
+    }
+}

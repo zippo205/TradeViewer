@@ -74,6 +74,9 @@ public sealed class AssetStatusReader
             import.Pending || timeframes.Any(timeframe => timeframe.Loading),
             !asset.SubscriptionSent,
             timeframes,
-            errors.Select(error => error.Error ?? error.File).ToList());
+            errors.Select(error => error.Error ?? error.File).ToList(),
+            asset.Info.Currency,
+            asset.Info.Exchange,
+            asset.Info.Session.HasExchangeHours);
     }
 }

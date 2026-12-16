@@ -55,7 +55,7 @@ public sealed record CatalogPage(DateTimeOffset? RefreshedAt, int Total, bool Tr
 /// Downloader suggests; AssetClass as the Downloader writes it (crypto, stock, etf, forex); Exchange null for crypto
 /// and forex. The catalog promises no candles: the lookup is the check.
 /// </summary>
-public sealed record CatalogEntry(string SourceSymbol, string Symbol, string DisplayName, string AssetClass, string? Exchange);
+public sealed record CatalogEntry(string SourceSymbol, string Symbol, string DisplayName, string AssetClass, string? Exchange, string? Currency = null);
 
 /// <summary>
 /// The state of the Downloader as GET status reports it (DL1). State: running. LastCycle null before the first

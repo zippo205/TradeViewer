@@ -20,6 +20,9 @@ public sealed class SymbolLookupResponse
 
     public decimal? TickSize { get; set; }
 
+    /// <summary>The price currency (USD, EUR); null if the source does not state it.</summary>
+    public string? Currency { get; set; }
+
     public string? ExchangeTimezone { get; set; }
 
     public SessionResponse Session { get; set; } = new SessionResponse();

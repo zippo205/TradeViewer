@@ -63,7 +63,7 @@ public sealed class GetWatchlistsQueryHandler : IQueryHandler<GetWatchlistsQuery
             daily.TryGetValue(new SeriesKey(asset.Source, asset.Symbol, Timeframe.D1), out var days);
 
             Candle? lastCandle = last == null || last.Count == 0 ? null : last[last.Count - 1];
-            figures = RowFigures.Of(timeframe, lastCandle, days ?? Array.Empty<Candle>());
+            figures = RowFigures.Of(timeframe, lastCandle, days ?? Array.Empty<Candle>(), asset.Info.Session.Periods);
         }
 
         var status = _store.GetSyncState(asset.Source, asset.Symbol)?.LastStatus;
@@ -80,7 +80,10 @@ public sealed class GetWatchlistsQueryHandler : IQueryHandler<GetWatchlistsQuery
             _imports.GetProgress(asset.Source, asset.Symbol).Pending || DownloaderStatusRules.IsDownloading(status),
             Warning(_store.GetImportErrors(asset.Source, asset.Symbol).Count),
             chartable,
-            Array.Empty<string>()); // filled by the epic EWTS Instances (EW3)
+            Array.Empty<string>(), // filled by the epic EWTS Instances (EW3)
+            asset.Info.Currency,
+            asset.Info.Exchange,
+            asset.Info.Session.HasExchangeHours);
     }
 
     /// <summary>

@@ -59,6 +59,25 @@ public class AssetRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Currency_and_exchange_of_a_stock_are_kept_and_unknown_for_crypto()
+    {
+        var sap = new SymbolInfo("tradingview", "XETR-SAP", "SAP SE", AssetClass.Stock, 0.02,
+            new Session(SessionType.Exchange, "Europe/Berlin", "09:00", "17:30"), new[] { Timeframe.D1 }, "XETR:SAP", "EUR", "Xetra");
+        await _workspace.Assets.AddAsync(sap, new AssetHistory(new Dictionary<Timeframe, DateOnly?> { [Timeframe.D1] = null }), CancellationToken.None);
+        await _workspace.Assets.AddAsync(Btc, History, CancellationToken.None);
+
+        _workspace.Start();
+        var stock = await _workspace.Assets.GetAsync("tradingview", "XETR-SAP", CancellationToken.None);
+        var crypto = await _workspace.Assets.GetAsync("binance", "BTCUSDT", CancellationToken.None);
+
+        Assert.Equal(sap, stock!.Info with { SourceTimeframes = sap.SourceTimeframes });
+        Assert.Equal("EUR", stock.Info.Currency);
+        Assert.Equal("Xetra", stock.Info.Exchange);
+        Assert.Null(crypto!.Info.Currency);
+        Assert.Null(crypto.Info.Exchange);
+    }
+
+    [Fact]
     public async Task An_asset_cannot_be_added_twice()
     {
         await _workspace.Assets.AddAsync(Btc, History, CancellationToken.None);

@@ -5,7 +5,8 @@ namespace TradeViewer.Contracts.Assets;
 /// <summary>
 /// An asset with its state. Loading: its history is still being downloaded or imported (AS4).
 /// SubscriptionPending: the Downloader has not accepted the current history yet; it is sent again.
-/// Errors: files that broke the format rules and were not imported (MD6).
+/// Errors: files that broke the format rules and were not imported (MD6). Currency and Exchange: when known
+/// (decision 0016); ExchangeHours: the asset trades in exchange hours (no 4h, no scenario tool).
 /// </summary>
 public sealed record AssetResponse(
     string Source,
@@ -17,7 +18,10 @@ public sealed record AssetResponse(
     bool Loading,
     bool SubscriptionPending,
     IReadOnlyList<AssetTimeframeResponse> Timeframes,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors,
+    string? Currency = null,
+    string? Exchange = null,
+    bool ExchangeHours = false);
 
 /// <summary>
 /// One timeframe of an asset, smallest first in the list. HistoryFrom: the first day wanted (yyyy-MM-dd), null
