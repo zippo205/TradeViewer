@@ -188,4 +188,19 @@ Rules for the agent:
              chart module are answered with Cache-Control: no-cache, so a browser loads a new chart
              module after every update. Built and started in 73 seconds; schema unchanged (7);
              healthy, 81 MB of 512 MB; two trend lines created and deleted again as before.
+
+2026-12-16   Epic Scenario Editor deployed by the agent at the owner's request: main at merge commit
+             a91f0be, with DOWNLOADER_ENABLED=true and SCENARIOS_PATH=/data/ewts/scenarios (passed
+             inline) and docker-compose.scenarios.yml. The first build failed: NuGet's audit
+             refused ASP.NET Core 10.0.14 (CVE-2026-136568); the packages were raised to 10.0.16 on
+             fix/aspnetcore-10.0.16 and merged; the old container ran on meanwhile. The agent
+             created /data/ewts/scenarios/expert/ with the 13 converted expert scenarios from WSL
+             (as agreed on 2026-11-21); their checksums are in /home/admin/expert-before.sha256 and
+             were unchanged after the start and after the measurement. Schema unchanged (7); healthy,
+             145 MB of 512 MB after the measurement. Opening the scenarios extended TradeViewer's 1h
+             and 4h history of BTCUSDT, ETHUSDT, LINKUSDT and SOLUSDT back to their spans (SC6, the
+             owner agreed); XRPUSDT is no asset on the Pi. NF1 on the scenario page (browser on WSL,
+             scenario-measure.mjs, three runs from virtualusdt-4h-2026-10-X1): Previous and Next
+             125 to 160 ms, median 127 to 132 ms; the first change 187 to 298 ms, once 299 ms later
+             in a run; level switch 40 to 76 ms. The server answers in 10 to 25 ms.
 ```
