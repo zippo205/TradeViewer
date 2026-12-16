@@ -6,8 +6,9 @@
 Epic:     Scenario Editor (P1 - Workstation)
 Status:   Done 2026-12-16, approved by the owner and merged into main
 Branch:   feature/scenario-editor
-Next:     the owner's decision on NF1 (Pi 2026-12-16: scenario change median 127-132 ms, first change
-          187-298 ms; docs/runbooks/pi-setup.md, section 6)
+Next:     -
+NF1:      accepted by the owner 2026-12-16 as measured on the Pi: scenario change median 127-132 ms,
+          first change 187-298 ms, level switch 40-76 ms (docs/runbooks/pi-setup.md, section 6)
 Baseline: docs as of commit 692f02c (main)
 ```
 
