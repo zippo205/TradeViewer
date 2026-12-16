@@ -36,9 +36,9 @@ public sealed class AssetsApi
         return ApiCalls.SendAsync<List<AssetResponse>>(() => _http.GetAsync("api/assets"));
     }
 
-    public Task<ApiResult<AssetResponse>> AddAsync(string source, string symbol, string? sourceSymbol = null)
+    public Task<ApiResult<AssetResponse>> AddAsync(string source, string symbol, string? sourceSymbol = null, string? exchange = null)
     {
-        return ApiCalls.SendAsync<AssetResponse>(() => _http.PostAsJsonAsync("api/assets", new AddAssetRequest(source, symbol, sourceSymbol)));
+        return ApiCalls.SendAsync<AssetResponse>(() => _http.PostAsJsonAsync("api/assets", new AddAssetRequest(source, symbol, sourceSymbol, exchange)));
     }
 
     public Task<ApiResult<AssetResponse>> ChangeHistoryAsync(string source, string symbol, IReadOnlyDictionary<string, string?> historyFrom)

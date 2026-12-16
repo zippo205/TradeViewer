@@ -19,7 +19,7 @@
     <div class="chart-toolbar">
         @if (_asset != null)
         {
-            <strong class="chart-title">@_asset.DisplayName <small>@_asset.Source</small></strong>
+            <strong class="chart-title">@_asset.DisplayName <small>@AssetLabels.Origin(_asset.Source, _asset.Exchange, _asset.Currency)</small></strong>
         }
 
         @if (_asset != null)
@@ -75,7 +75,7 @@
             <DrawingToolbar Tool="@_tools.Tool" Magnet="@_magnet" Hidden="@_hidden"
                             CanUndo="@Session.CanUndo" CanRedo="@Session.CanRedo" Problem="@(_drawingError ?? Saves.Problem)"
                             Pattern="@_tools.Pattern" LastPattern="@_tools.LastPattern" OnPattern="ChoosePatternAsync"
-                            RangeShown="@_scenariosWritable" RangeEnabled="@RangeEnabled" RangeActive="@_rangeTool" OnRange="ChooseRangeToolAsync"
+                            RangeShown="@(_scenariosWritable && _asset?.ExchangeHours != true)" RangeEnabled="@RangeEnabled" RangeActive="@_rangeTool" OnRange="ChooseRangeToolAsync"
                             OnTool="ChooseToolAsync" OnMagnet="SetMagnetAsync" OnHidden="SetHiddenAsync"
                             OnUndo="() => Session.Undo()" OnRedo="() => Session.Redo()" />
             <div class="chart-canvas-area">
@@ -749,7 +749,8 @@
     }
 
     /// <summary>SC22: the context timeframes of an expert scenario.</summary>
-    private bool RangeEnabled => Timeframe == "1d" || Timeframe == "4h";
+    // SC22: no scenarios of an asset with exchange hours yet (decision 0016).
+    private bool RangeEnabled => (Timeframe == "1d" || Timeframe == "4h") && _asset?.ExchangeHours != true;
 
     private async Task ChooseRangeToolAsync(bool on)
     {

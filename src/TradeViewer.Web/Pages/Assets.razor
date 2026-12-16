@@ -18,7 +18,8 @@
     <p class="muted">
         Choose the source and type the start of the ticker or a part of the name, then choose a symbol to see what
         the Downloader has of it. The asset gets the default history of the settings; the Downloader loads it and
-        TradeViewer imports it in the background. Stocks, ETFs and forex follow once TradeViewer can chart them.
+        TradeViewer imports it in the background. Crypto comes from binance; stocks and ETFs of US exchanges and Xetra
+        from tradingview, added while the Downloader is reachable. Their prices are in the currency shown.
     </p>
 
     <div class="toolbar">
@@ -37,6 +38,16 @@
             <strong>@_details.DisplayName</strong>
             <span class="muted">@_details.Source / @_details.SourceSymbol@(_details.SourceSymbol != _details.Symbol ? " (folder " + _details.Symbol + ")" : "") · @_details.AssetClass</span>
             <dl>
+                @if (_chosenExchange != null)
+                {
+                    <dt>Exchange</dt>
+                    <dd>@_chosenExchange</dd>
+                }
+                @if (_details.Currency != null)
+                {
+                    <dt>Currency</dt>
+                    <dd>@_details.Currency</dd>
+                }
                 <dt>Tick size</dt>
                 <dd>@_details.TickSize.ToString(CultureInfo.InvariantCulture)</dd>
                 <dt>Session</dt>
@@ -93,7 +104,7 @@
                     <tr @key="symbol.Symbol">
                         <td>@(symbol.SourceSymbol ?? symbol.Symbol)</td>
                         <td>@symbol.DisplayName</td>
-                        <td class="muted">@symbol.AssetClass@(symbol.Exchange == null ? "" : " · " + symbol.Exchange)</td>
+                        <td class="muted">@symbol.AssetClass@(symbol.Exchange == null ? "" : " · " + symbol.Exchange)@(symbol.Currency == null ? "" : " · " + symbol.Currency)</td>
                         <td class="actions">
                             @if (symbol.Added)
                             {
@@ -155,7 +166,7 @@
                     {
                         <a href="@ChartAddress(asset)">Chart</a>
                     }
-                    <span class="muted">@asset.Source / @asset.Symbol · @asset.AssetClass</span>
+                    <span class="muted">@asset.Source / @asset.Symbol · @asset.AssetClass@(asset.Exchange == null ? "" : " · " + asset.Exchange)@(asset.Currency == null ? "" : " · " + asset.Currency)</span>
                     @if (asset.Loading)
                     {
                         <span class="badge loading">loading</span>
@@ -290,7 +301,7 @@
 
 @code {
     // The sources TradeViewer can chart (AS2); yahoo and tradingview follow with stocks, ETFs and forex.
-    private static readonly string[] Sources = { "binance" };
+    private static readonly string[] Sources = { "binance", "tradingview" };
 
     /// <summary>The search waits this long after the last key, so typing a word asks the server once (AS2).</summary>
     private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(250);
@@ -309,6 +320,7 @@
     private string? _dropKey;
     private List<AssetResponse>? _assets;
     private string _source = Sources[0];
+    private string? _chosenExchange;
     private string _search = string.Empty;
     private string? _editKey;
     private string? _removeKey;
@@ -413,6 +425,7 @@
         var result = await Api.GetSymbolDetailsAsync(symbol.Source, symbol.SourceSymbol ?? symbol.Symbol);
         _busy = false;
         _details = result.Value;
+        _chosenExchange = symbol.Exchange; // the lookup does not name it (decision 0016)
         if (result.Error != null)
         {
             Show(result.Error, true);
@@ -427,7 +440,7 @@
     {
         var chosen = _details!;
         var added = await RunAsync(
-            async () => (await Api.AddAsync(chosen.Source, chosen.Symbol, chosen.SourceSymbol == chosen.Symbol ? null : chosen.SourceSymbol)).Error,
+            async () => (await Api.AddAsync(chosen.Source, chosen.Symbol, chosen.SourceSymbol == chosen.Symbol ? null : chosen.SourceSymbol, _chosenExchange)).Error,
             chosen.DisplayName + " added. Its history is loading.");
         if (added)
         {

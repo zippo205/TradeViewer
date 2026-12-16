@@ -12,6 +12,7 @@ import {
   type LogicalRange as ChartLogicalRange,
   type MouseEventParams,
   type UTCTimestamp,
+  type WhitespaceData,
 } from "lightweight-charts";
 import type { Bar } from "./data/bars";
 import { CandleRequestError, fetchCandles, type SeriesKey } from "./data/candleClient";
@@ -806,7 +807,7 @@ export class ChartPane {
     const last = bars.length - 1;
 
     const candles: CandlestickData<UTCTimestamp>[] = [];
-    const volumes: HistogramData<UTCTimestamp>[] = [];
+    const volumes: (HistogramData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] = [];
     for (let index = 0; index < bars.length; index++) {
       const partial = this.data.partial && index === last;
       candles.push(this.candleOf(bars[index]!, partial));
@@ -836,7 +837,12 @@ export class ChartPane {
     return { ...candle, color: colour, wickColor: colour };
   }
 
-  private volumeOf(bar: Bar, partial: boolean): HistogramData<UTCTimestamp> {
+  /** A bar without volume (the current day of a stock) gets an empty place in the histogram. */
+  private volumeOf(bar: Bar, partial: boolean): HistogramData<UTCTimestamp> | WhitespaceData<UTCTimestamp> {
+    if (bar.volume === null) {
+      return { time: bar.time as UTCTimestamp };
+    }
+
     const rising = bar.close >= bar.open;
     const colour = partial
       ? rising
@@ -914,7 +920,7 @@ export class ChartPane {
     let bar = bars[bars.length - 1]!;
     if (event?.time !== undefined) {
       const candle = event.seriesData.get(this.candles) as CandlestickData<UTCTimestamp> | undefined;
-      const volume = event.seriesData.get(this.volume) as HistogramData<UTCTimestamp> | undefined;
+      const volume = event.seriesData.get(this.volume) as HistogramData<UTCTimestamp> | WhitespaceData<UTCTimestamp> | undefined;
       if (candle !== undefined) {
         bar = {
           time: candle.time,
@@ -922,7 +928,7 @@ export class ChartPane {
           high: candle.high,
           low: candle.low,
           close: candle.close,
-          volume: volume?.value ?? 0,
+          volume: volume !== undefined && "value" in volume ? volume.value : null,
         };
       }
     }
@@ -936,7 +942,7 @@ export class ChartPane {
       span("tv-legend-time", formatTimeUtc(bar.time, isIntraday(this.request.timeframe)) + " UTC"),
       span(`tv-legend-${direction}`, `O ${price(bar.open)}  H ${price(bar.high)}  L ${price(bar.low)}  C ${price(bar.close)}`),
       span(`tv-legend-${direction}`, `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`),
-      span("tv-legend-volume", `Vol ${formatVolume(bar.volume)}`),
+      ...(bar.volume === null ? [] : [span("tv-legend-volume", `Vol ${formatVolume(bar.volume)}`)]),
       ...(partial ? [span("tv-legend-partial", "in progress")] : []),
     );
   }

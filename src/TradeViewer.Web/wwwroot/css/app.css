@@ -501,6 +501,11 @@ input:disabled {
     text-align: right;
 }
 
+.watchlist-row .close .currency {
+    color: var(--muted);
+    font-size: 0.75em;
+}
+
 .watchlist-row .change.up {
     color: var(--ok);
 }

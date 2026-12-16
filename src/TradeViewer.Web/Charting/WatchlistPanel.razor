@@ -62,6 +62,10 @@
                         </span>
                         <span class="close" title="@(row.LastCloseTime == null ? null : "Last close " + Figures.TimeUtc(row.LastCloseTime.Value))">
                             @(row.LastClose == null ? "-" : Figures.Price(row.LastClose.Value, row.TickSize))
+                            @if (row.Currency != null && row.LastClose != null)
+                            {
+                                <small class="currency">@row.Currency</small>
+                            }
                         </span>
                         <span class="change @(row.ChangePercent >= 0 ? "up" : "down")">
                             @(row.ChangePercent == null ? string.Empty : Figures.Percent(row.ChangePercent.Value))

@@ -5,7 +5,8 @@ export interface CandleColumns {
   readonly h: readonly number[];
   readonly l: readonly number[];
   readonly c: readonly number[];
-  readonly v: readonly number[];
+  /** Null for the current 1d or 1w candle of an asset with exchange hours: its volume is not the day's (decision 0016). */
+  readonly v: readonly (number | null)[];
   /** True: the last element is the current candle, still in progress (MD8). */
   readonly partial: boolean;
 }
@@ -17,7 +18,8 @@ export interface Bar {
   readonly high: number;
   readonly low: number;
   readonly close: number;
-  readonly volume: number;
+  /** Null when it is not shown (see CandleColumns.v). */
+  readonly volume: number | null;
 }
 
 /** A page of candles, oldest first. */
@@ -36,7 +38,7 @@ export function toBarPage(columns: CandleColumns): BarPage {
       high: columns.h[index]!,
       low: columns.l[index]!,
       close: columns.c[index]!,
-      volume: columns.v[index]!,
+      volume: columns.v[index] ?? null,
     });
   }
 
