@@ -43,8 +43,34 @@ public class GetCandlesQueryHandlerTests
         Assert.Equal(11, page.T.Length);
         Assert.Equal(Start, page.T[0]);
         Assert.Equal(Start + 10 * 900, page.T[10]);
-        Assert.Equal(new[] { 100.0, 102.0, 99.0, 101.0, 10.0 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0] });
+        Assert.Equal(new[] { 100.0, 102.0, 99.0, 101.0, 10.0 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0]!.Value });
         Assert.All(new[] { page.O.Length, page.H.Length, page.L.Length, page.C.Length, page.V.Length }, length => Assert.Equal(11, length));
+    }
+
+    [Fact]
+    public async Task The_current_day_of_a_stock_is_sent_without_volume_and_its_closed_days_with_it()
+    {
+        // AAPL on Monday 2026-12-14: the session opens 14:30 UTC; Friday's daily candle is closed.
+        var info = new SymbolInfo("tradingview", "NASDAQ-AAPL", "Apple Inc.", AssetClass.Stock, 0.01,
+            new Session(SessionType.Exchange, "America/New_York", "09:30", "16:00"), Timeframes.All, "NASDAQ:AAPL", "USD");
+        _assets.Assets.Add(new Asset(info, new AssetHistory(new Dictionary<Timeframe, DateOnly?> { [Timeframe.M15] = null, [Timeframe.D1] = null }), 1, true));
+        var friday = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        var mondayOpen = new DateTimeOffset(2026, 12, 14, 14, 30, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        _store.Candles[new SeriesKey("tradingview", "NASDAQ-AAPL", Timeframe.D1)] = new List<Candle> { new Candle(friday, 300, 305, 299, 304, 50_000_000) };
+        _store.Candles[new SeriesKey("tradingview", "NASDAQ-AAPL", Timeframe.M15)] = new List<Candle>
+        {
+            new Candle(mondayOpen, 304, 306, 303, 305, 400_000),
+            new Candle(mondayOpen + 900, 305, 307, 304, 306, 300_000)
+        };
+
+        var handler = new GetCandlesQueryHandler(new CandleSeriesReader(_assets, _store));
+        var page = (await handler.HandleAsync(new GetCandlesQuery("tradingview", "NASDAQ-AAPL", "1d", null, null), CancellationToken.None)).Value;
+
+        Assert.True(page.Partial);
+        Assert.Equal(new long[] { friday, friday + 3 * 86400 }, page.T);
+        Assert.Equal(50_000_000, page.V[0]);
+        Assert.Null(page.V[1]);
+        Assert.Equal(306, page.C[1]);
     }
 
     [Fact]
@@ -56,7 +82,7 @@ public class GetCandlesQueryHandlerTests
         Assert.Equal(new[] { Start, Start + 3600, Start + 7200 }, page.T);
 
         // 02:00, 02:15, 02:30: open of the first, high and low over all, close of the last, volume summed.
-        Assert.Equal(new[] { 108.0, 112.0, 107.0, 111.0, 30.0 }, new[] { page.O[2], page.H[2], page.L[2], page.C[2], page.V[2] });
+        Assert.Equal(new[] { 108.0, 112.0, 107.0, 111.0, 30.0 }, new[] { page.O[2], page.H[2], page.L[2], page.C[2], page.V[2]!.Value });
     }
 
     [Fact]
@@ -78,7 +104,7 @@ public class GetCandlesQueryHandlerTests
 
         Assert.True(page.Partial);
         Assert.Equal(new[] { Start }, page.T);
-        Assert.Equal(new[] { 100.0, 112.0, 99.0, 111.0, 110.0 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0] });
+        Assert.Equal(new[] { 100.0, 112.0, 99.0, 111.0, 110.0 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0]!.Value });
     }
 
     [Fact]

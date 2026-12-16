@@ -200,7 +200,7 @@ public sealed class MarketDataSync
         var settled = plan.SeenChange && !changed;
         if (!downloading && (settled || windowOver))
         {
-            plan.Due = SyncSchedule.NextDue(now, smallest);
+            plan.Due = SyncSchedule.NextDue(now, smallest, asset.Info.Session.Periods);
             plan.NextCheck = plan.Due;
             plan.SeenChange = false;
         }

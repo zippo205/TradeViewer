@@ -6,7 +6,7 @@
 Epic:     Stocks and ETFs (P1 - Workstation)
 Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
 Branch:   feature/stock-support
-Next:     step 5
+Next:     step 6
 Baseline: docs as of commit abdd122 (main)
 ```
 
@@ -259,5 +259,23 @@ Tests      client (recorded SAP lookup, currency, unreadable time zone, catalog 
            currency), repository (currency and exchange kept), handlers (a stock without 4h with
            exchange and currency; tradingview without the Downloader). The upgrade test from
            version 6 now inserts its asset as that build did.
+```
+
+# Result of Step 5 (2026-12-16)
+
+```text
+Candles    CandleSeriesReader cuts the current candle along the session (CandlePeriods); for an
+           asset with exchange hours the current 1w is built from the closed days of the 1d file
+           plus the current day (P1), and CandleSeriesPage.CurrentWithoutVolume is set for the
+           current 1d and 1w; /api/candles sends that volume as null (V is double?[] now, P3).
+           4h of a stock is 422 because the asset has no 4h (AssetTimeframes).
+Sync       SyncSchedule.NextDue with the periods: for exchange hours only from the open until an
+           hour after the close, Monday to Friday local (holidays checked in vain, P4); assets
+           with only daily candles and crypto keep the plain due times. CandlePeriods.SessionOpen
+           is public for it.
+Tests      reader on the SAP fixtures plus a written 15m file of 2026-12-16 (current hour from
+           09:00 Berlin, current day without volume, the week from Monday's and Tuesday's
+           official days plus Wednesday, no 4h); handler (AAPL: the current day's volume null);
+           schedule (Xetra winter and summer, after the close, the weekend).
 ```
 

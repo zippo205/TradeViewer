@@ -23,10 +23,10 @@ public sealed class GetCandlesQueryHandler : IQueryHandler<GetCandlesQuery, Cand
             return page.Error;
         }
 
-        return Result.Success(ToColumns(page.Value.Candles, page.Value.Partial));
+        return Result.Success(ToColumns(page.Value.Candles, page.Value.Partial, page.Value.CurrentWithoutVolume));
     }
 
-    private static CandlesResponse ToColumns(IReadOnlyList<Candle> candles, bool partial)
+    private static CandlesResponse ToColumns(IReadOnlyList<Candle> candles, bool partial, bool currentWithoutVolume)
     {
         var count = candles.Count;
         var t = new long[count];
@@ -34,7 +34,7 @@ public sealed class GetCandlesQueryHandler : IQueryHandler<GetCandlesQuery, Cand
         var h = new double[count];
         var l = new double[count];
         var c = new double[count];
-        var v = new double[count];
+        var v = new double?[count];
 
         for (var index = 0; index < count; index++)
         {
@@ -45,6 +45,11 @@ public sealed class GetCandlesQueryHandler : IQueryHandler<GetCandlesQuery, Cand
             l[index] = candle.Low;
             c[index] = candle.Close;
             v[index] = candle.Volume;
+        }
+
+        if (partial && currentWithoutVolume && count > 0)
+        {
+            v[count - 1] = null;
         }
 
         return new CandlesResponse(t, o, h, l, c, v, partial);

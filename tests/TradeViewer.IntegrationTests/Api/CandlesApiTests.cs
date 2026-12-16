@@ -61,7 +61,7 @@ public class CandlesApiTests : IAsyncLifetime
         Assert.StartsWith("{\"t\":[1735603200,1735604100,", json);
         Assert.Contains("\"partial\":false", json);
         Assert.Equal(192, page.T.Length);
-        Assert.Equal(new[] { 92792.05, 92907.03, 92706.02, 92831.10, 148.07186 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0] });
+        Assert.Equal(new[] { 92792.05, 92907.03, 92706.02, 92831.10, 148.07186 }, new[] { page.O[0], page.H[0], page.L[0], page.C[0], page.V[0]!.Value });
         Assert.Equal(93576.00, page.O[96]); // the first candle of the file in microseconds
     }
 
@@ -92,7 +92,7 @@ public class CandlesApiTests : IAsyncLifetime
         Assert.Equal(quarters.C[3], hours.C[24]);
         Assert.Equal(quarters.H.Max(), hours.H[24]);
         Assert.Equal(quarters.L.Min(), hours.L[24]);
-        Assert.Equal(quarters.V.Sum(), hours.V[24], 8);
+        Assert.Equal(quarters.V.Sum()!.Value, hours.V[24]!.Value, 8);
     }
 
     [Fact]

@@ -45,6 +45,9 @@ public abstract class CandlePeriods
     /// <summary>The instant a trading day is over for the session: 00:00 UTC of the next day, or the exchange's close.</summary>
     public abstract long SessionClose(DateOnly tradingDate);
 
+    /// <summary>The instant a trading day starts: 00:00 UTC, or the exchange's open.</summary>
+    public abstract long SessionOpen(DateOnly tradingDate);
+
     /// <summary>00:00 UTC of a date as Unix seconds: the label of its daily candle.</summary>
     public static long Label(DateOnly date)
     {
@@ -84,6 +87,11 @@ public abstract class CandlePeriods
         public override long SessionClose(DateOnly tradingDate)
         {
             return Label(tradingDate) + Day;
+        }
+
+        public override long SessionOpen(DateOnly tradingDate)
+        {
+            return Label(tradingDate);
         }
     }
 
@@ -143,7 +151,7 @@ public abstract class CandlePeriods
             return Instant(tradingDate, _close);
         }
 
-        private long SessionOpen(DateOnly tradingDate)
+        public override long SessionOpen(DateOnly tradingDate)
         {
             return Instant(tradingDate, _open);
         }
