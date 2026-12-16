@@ -100,6 +100,55 @@ public class TimeframeAggregatorTests
         Assert.Equal(20, current.Value.Volume);
     }
 
+    [Fact]
+    public void The_current_hour_of_a_stock_counts_from_the_session_open()
+    {
+        // AAPL on 2026-01-15: the session opens 14:30 UTC, so the hours are 14:30, 15:30, ...
+        var periods = CandlePeriods.Exchange("America/New_York", "09:30", "16:00");
+        var small = new[]
+        {
+            new Candle(Seconds("2026-01-15T15:15:00Z"), 100, 101, 99, 100, 7), // belongs to the 14:30 hour
+            new Candle(Seconds("2026-01-15T15:30:00Z"), 100, 104, 99, 103, 10),
+            new Candle(Seconds("2026-01-15T15:45:00Z"), 103, 105, 98, 104, 20)
+        };
+
+        var current = TimeframeAggregator.CurrentCandle(Timeframe.H1, Seconds("2026-01-15T14:30:00Z"), small, periods);
+
+        Assert.Equal(new Candle(Seconds("2026-01-15T15:30:00Z"), 100, 105, 98, 104, 30), current);
+    }
+
+    [Fact]
+    public void The_current_day_of_a_stock_is_labelled_with_its_trading_date_and_ends_when_the_Downloader_delivers_it()
+    {
+        var periods = CandlePeriods.Exchange("Europe/Berlin", "09:00", "17:30");
+        var today = Seconds("2026-12-15T00:00:00Z");
+        var small = new[]
+        {
+            new Candle(Seconds("2026-12-15T08:00:00Z"), 180, 182, 179, 181, 1000),
+            new Candle(Seconds("2026-12-15T16:15:00Z"), 181, 184, 181, 183.42, 2000)
+        };
+
+        Assert.Equal(new Candle(today, 180, 184, 179, 183.42, 3000),
+            TimeframeAggregator.CurrentCandle(Timeframe.D1, Seconds("2026-12-14T00:00:00Z"), small, periods));
+        Assert.Null(TimeframeAggregator.CurrentCandle(Timeframe.D1, today, small, periods));
+    }
+
+    [Fact]
+    public void The_current_week_of_a_stock_is_built_from_its_daily_candles()
+    {
+        // Monday and Tuesday from the Downloader's 1d file, Wednesday the current day; the week before is closed.
+        var days = new[]
+        {
+            new Candle(Seconds("2026-12-14T00:00:00Z"), 180, 185, 178, 183.58, 1_830_000),
+            new Candle(Seconds("2026-12-15T00:00:00Z"), 183.6, 186, 182, 185, 1_500_000),
+            new Candle(Seconds("2026-12-16T00:00:00Z"), 185, 190, 184, 189, 300_000)
+        };
+
+        var current = TimeframeAggregator.CurrentCandle(Timeframe.W1, Seconds("2026-12-07T00:00:00Z"), days);
+
+        Assert.Equal(new Candle(Seconds("2026-12-14T00:00:00Z"), 180, 190, 178, 189, 3_630_000), current);
+    }
+
     private static long Seconds(string time)
     {
         return DateTimeOffset.Parse(time, System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeSeconds();

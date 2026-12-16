@@ -6,7 +6,7 @@
 Epic:     Stocks and ETFs (P1 - Workstation)
 Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
 Branch:   feature/stock-support
-Next:     step 1
+Next:     step 1 rest (sync the five folders into ~/marketdata once downloaded, fixtures), step 3
 Baseline: docs as of commit abdd122 (main)
 ```
 
@@ -199,3 +199,24 @@ Q1  Development data: may the agent subscribe five symbols on the Pi's Downloade
 Q2  Small real files (a few days of SAP and AAPL per timeframe, some kB) as test fixtures in the
     repository? Recommended: yes; tests never read ~/marketdata.
 ```
+
+---
+
+# Result of Step 2 (2026-12-16)
+
+```text
+Domain     MarketData/CandlePeriods (Continuous; Exchange with TimeZoneInfo: trading date, open
+           time per timeframe counted from the session open in the offset of its day, last
+           intraday candle cut at the close, 1d/1w labels at 00:00 UTC); Session.HasExchangeHours,
+           Session.Periods; Assets/AssetTimeframes (no 4h with exchange hours);
+           TimeframeAggregator.CurrentCandle with periods (weekly from daily labels uses the UTC
+           rule, P1); RowFigures.Of with periods (previous trading day, P2).
+Tests      CandlePeriodsTests (New York and Berlin across the 2026 summer time changes, the
+           30-minute bars, labels), aggregator and row figure cases for stocks; 38 in the
+           three classes.
+Step 1     five symbols subscribed under tradeviewer-dev on the Pi (XETR:SAP, NASDAQ:AAPL,
+           NYSE:BRK.B, AMEX:SPY, XETR:EUNL; 15m/1h from 2025-12-16, clipped to 2026-03-01 US and
+           2026-05-09 Xetra for 15m; 1d/1w complete; no 4h). Lookups and subscription answers
+           recorded for step 4. The catalog still serves the old list until 2026-12-17 08:02 UTC.
+```
+
