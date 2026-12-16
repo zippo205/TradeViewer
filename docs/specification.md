@@ -76,8 +76,9 @@ Every requirement has an id. The backlog refers to these ids.
   source that is part of TradeViewer (binance, with the symbols of the Downloader's frozen copy).
   An asset keeps its ticker at the source, which can differ from its symbol.
 - **AS3** Adding an asset subscribes it at the Downloader with all timeframes of the source
-  and the default history, which the user sets once in the settings (initially: 1d and 1w
-  complete, 4h two years, 1h one year, 15m 90 days). The source may provide less. The user can
+  that the asset has (MD3: no 4h for an asset with exchange hours) and the default history,
+  which the user sets once in the settings (initially: 1d and 1w complete, 4h two years, 1h one
+  year, 15m 90 days). The source may provide less. The user can
   change the history of a single asset later.
 - **AS4** An asset whose history is still being downloaded is marked as loading, with the
   progress per timeframe. A timeframe can be charted as soon as its newest candles are there.
@@ -110,9 +111,9 @@ Every requirement has an id. The backlog refers to these ids.
 - **MD3** A chart offers the timeframes the Downloader holds for the asset. For an asset that
   trades around the clock or through the week (crypto, Forex), a timeframe the source does not
   provide is built from the largest fitting one, aligned to its trading week. An asset with
-  exchange hours (stocks, ETFs) has no 4h: it is not built and its button is disabled (decision
-  0008). When a timeframe can be neither read nor built, the chart shows an error instead of
-  candles.
+  exchange hours (stocks, ETFs) has no 4h: it is neither built nor read when the source delivers
+  it, and its button is disabled (decisions 0008, 0015). When a timeframe can be neither read
+  nor built, the chart shows an error instead of candles.
 - **MD4** Gaps the Downloader reports as `missingUpstream` are visible as a marker on the
   chart and in the asset's status. The marker is a small icon at the bottom of the chart, where
   the gap is; pointing at it shows from when to when candles are missing and why. Candles still
