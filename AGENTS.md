@@ -81,7 +81,7 @@ rewritten, they are replaced by a later one.
 - The agent can log in to the Raspberry Pi (`ssh home8`), but deploys there only after the owner
   has said so, every time (docs/runbooks/pi-setup.md, section 5).
 - Commits and pushes use the private identity set in this repository (`git config --local`),
-  never the global work address; the remote is `github-private`.
+  never the global work address; the remote is `origin`, via the SSH host `github-private`.
 
 ## Authority Order
 

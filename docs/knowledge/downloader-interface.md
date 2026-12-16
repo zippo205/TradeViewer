@@ -5,10 +5,15 @@ reads and the control API it calls. How TradeViewer uses them is in docs/archite
 chapters Market Data and Downloader Integration.
 
 The Downloader owns this interface. Its specification (../Downloader/docs/specification.md) is
-the original; this document is TradeViewer's view of it, last compared on 2026-11-17.
+the original; this document is TradeViewer's view of it, last compared on 2026-12-16.
 
-Scope today: crypto with Binance as the only source in use. A `yahoo` source exists for
-testing. Stocks, ETFs and Forex follow as further sources.
+Scope today: crypto from `binance`, and US and Xetra stocks and ETFs from `tradingview` (the
+Downloader's stock source for the starting phase, its decision 0007 amended 2026-12-16; deployed
+on home8). TradeViewer charts only binance so far. `yahoo` stays a test and comparison source.
+Forex is prepared at the Downloader and switched off.
+
+TradingView is an unofficial source: when it changes or blocks its endpoint, the source is
+`unavailable` until a paid provider replaces it. TradeViewer must not assume it is permanent.
 
 ---
 
@@ -16,9 +21,9 @@ testing. Stocks, ETFs and Forex follow as further sources.
 
 ```text
 <RootPath>/                                 output root (MarketData:RootPath), read only
-└── <source>/                               lower case: binance, yahoo
+└── <source>/                               lower case: binance, tradingview, yahoo
     ├── symbols.json                        metadata of the symbols of this source
-    └── <SYMBOL>/                           upper case: BTCUSDT
+    └── <SYMBOL>/                           upper case: BTCUSDT, NASDAQ-AAPL, XETR-SAP
         ├── manifest.json                   Downloader internal, never read
         ├── manifest.recent.json            Downloader internal, never read
         └── <timeframe>/                    15m, 1h, 4h, 1d, 1w (later 1m, 5m, 12h, 1M)
@@ -27,6 +32,10 @@ testing. Stocks, ETFs and Forex follow as further sources.
 
 A missing symbol or timeframe folder means "no data". A missing root path or source folder
 (e.g. the output root is not mounted) is a configuration error, never "no data".
+
+The folder name is the one the Downloader suggests (`symbol` in the catalog and the lookup). It
+is a name, not data: never parse it. Exchange, display name and currency come from the API or
+`symbols.json`.
 
 ## Rules for All Sources
 
@@ -55,6 +64,12 @@ A missing symbol or timeframe folder means "no data". A missing root path or sou
       "assetClass": "crypto", "displayName": "BTC/USDT", "tickSize": 0.01, "source": "binance",
       "session": { "type": "continuous", "timeZone": "UTC" },
       "sourceTimeframes": ["15m", "1h", "4h", "1d", "1w"]
+    },
+    "XETR-SAP": {
+      "assetClass": "stock", "displayName": "SAP SE", "tickSize": 0.01, "currency": "EUR",
+      "source": "tradingview", "exchangeTimezone": "Europe/Berlin",
+      "session": { "type": "exchange", "timeZone": "Europe/Berlin", "open": "09:00", "close": "17:30" },
+      "sourceTimeframes": ["15m", "1h", "4h", "1d", "1w"]
     }
   }
 }
@@ -63,7 +78,11 @@ A missing symbol or timeframe folder means "no data". A missing root path or sou
 - `version`: additive changes keep it, an incompatible change raises it. A reader that does not
   know the version stops with a clear message.
 - `assetClass`: `crypto`, `stock`, `etf`, `forex`.
-- `session`: how candles are aligned when a timeframe is aggregated.
+- `currency` (optional, added 2026-12-16): the price currency as the source states it (`USD`,
+  `EUR`); left out when unknown (Binance), and in metadata fetched before 2026-12-16 until the
+  symbol is looked up again.
+- `session`: how candles are aligned when a timeframe is aggregated. `open` and `close` are the
+  regular hours in local time of `timeZone`; early closes and holidays are not listed.
 - `sourceTimeframes`: what the source provides, not what is downloaded.
 - Unknown fields are ignored.
 
@@ -100,12 +119,12 @@ TradeViewer reads columns 0 to 5.
   day later.
 - Real outages exist (e.g. 2021-08-13 02:00-06:15 UTC) and are reported as `missingUpstream`.
 
-## Header Format (stocks, ETFs, Forex; source `yahoo` for testing), later
+## Header Format (stocks, ETFs, Forex; sources `tradingview` and `yahoo`), not read yet
 
 ```text
-intraday        <SYMBOL>-<tf>-<yyyy-MM-dd>.csv      one file per day
-1d              <SYMBOL>-<tf>-<yyyy-MM>.csv         one file per month
-1w, 1M          <SYMBOL>-<tf>-<yyyy>.csv            one file per year
+intraday        <SYMBOL>-<tf>-<yyyy-MM-dd>.csv      one file per day        XETR-SAP-15m-2026-12-15.csv
+1d              <SYMBOL>-<tf>-<yyyy-MM>.csv         one file per month      XETR-SAP-1d-2026-12.csv
+1w, 1M          <SYMBOL>-<tf>-<yyyy>.csv            one file per year       XETR-SAP-1w-2026.csv
 ```
 
 ```text
@@ -120,6 +139,35 @@ timestamp,open,high,low,close,volume
   these are not gaps. Splits rewrite past files.
 - Session `newYorkClose` (Forex): the trading day runs 17:00 to 17:00 America/New_York; a daily
   candle is labelled with its closing date; daily and 4h candles are built from the 1h files.
+- Prices are written without trailing zeros (`519.81`); volume is 0 when a bar has none.
+
+## TradingView (source `tradingview`), stock source
+
+US stocks and ETFs (Nasdaq, NYSE, NYSE American, NYSE Arca) and Xetra stocks and ETFs, in the
+header format above. Timeframes 15m, 1h, 4h, 1d and 1w for every symbol, 4h included (only
+`yahoo` lacks 4h).
+
+| Exchange | Session (local) | Time zone | Currency |
+|----------|-----------------|-----------|----------|
+| US       | 09:30-16:00     | America/New_York | USD |
+| Xetra    | 09:00-17:30     | Europe/Berlin    | mostly EUR; some USD and GBP |
+
+- **Intraday bars follow the session open and end at the close at the latest.** US: the last 1h
+  bar (15:30) covers 30 minutes, the 4h bars open at 09:30 and 13:30 (the second covers 2.5
+  hours). Xetra: 15m bars 09:00 to 17:15, 1h 09:00 to 17:00, 4h at 09:00, 13:00 and 17:00 Berlin
+  time, the 17:00 bar covering only 17:00-17:30. No bar for the closing auction.
+- **Daily and weekly candles are the source's own, not the sum of the intraday ones.** Read them
+  from the 1d and 1w files; never build them from intraday candles. Xetra: the daily candle
+  includes the closing auction after 17:30, so close and volume differ from the 15m bars (SAP
+  2026-12-15: close 183.58 against 183.42, volume 1.83M against 0.94M). US: the intraday volume
+  is that of one venue, about 8 % of the daily volume.
+- Daily and weekly candles are labelled 00:00 UTC of the trading date (weekly: the Monday), as
+  for every source.
+- **Prices are in the symbol's currency** (`currency`); a chart shows it.
+- Data is **delayed about 15 minutes**. A trading day counts as over 30 minutes after the close.
+- History is split-adjusted; a split rewrites past files.
+- Holes inside stock files are **not reported as gaps** yet (open at the Downloader); closed
+  market hours, weekends and holidays are no gaps anyway.
 
 Binance futures files (not provided yet) have the 12 columns of spot **with** a header row and
 stay in milliseconds; a reader skips a header row and detects the unit per value.
@@ -169,12 +217,25 @@ Since 2026-11-17 (the Downloader's decision 0008). `GET /api/v1/sources/binance/
                  "assetClass": "crypto", "exchange": null } ] }
 ```
 
-- Sources: `binance` (all spot symbols that trade, crypto), `yahoo` (US stocks and ETFs, share
-  classes with a dash such as `BRK-B`, and forex pairs such as `EURUSD=X`), `tradingview` (US
-  stocks with the exchange in front: `NASDAQ:AAPL`, `NYSE:BRK.B`). Test issues, preferred stock,
-  warrants, rights and units are left out.
-- `q`: the start of the ticker or any part of the name, up to 40 characters; `assetClass`
-  (optional): `crypto`, `stock`, `etf`, `forex`; `limit` 1 to 500, default 50.
+For tradingview (`?q=sap`):
+
+```json
+{ "sourceSymbol": "XETR:SAP", "symbol": "XETR-SAP", "displayName": "SAP SE",
+  "assetClass": "stock", "exchange": "Xetra", "currency": "EUR" }
+```
+
+- Sources: `binance` (all spot symbols that trade, crypto), `tradingview` (about 15 400 US and
+  Xetra stocks and ETFs with the exchange in front: `NASDAQ:AAPL`, `NYSE:BRK.B`, `AMEX:SPY`,
+  `XETR:SAP`; folder names `NASDAQ-AAPL`, `NYSE-BRK-B`, `AMEX-SPY`, `XETR-SAP`), `yahoo` (US
+  stocks and ETFs, share classes with a dash such as `BRK-B`, and forex pairs such as
+  `EURUSD=X`). Test issues, preferred stock, warrants, rights and units are left out.
+- `q`: the start of the ticker, with or without its exchange (`sap` finds `NYSE:SAP` in USD and
+  `XETR:SAP` in EUR; `.` and `-` are the same: `brk-b` finds `NYSE:BRK.B`), the start of the
+  folder name, or any part of the name; up to 40 characters. `assetClass` (optional): `crypto`,
+  `stock`, `etf`, `forex`; `limit` 1 to 500, default 50.
+- `exchange`: `Nasdaq`, `NYSE`, `NYSE American`, `NYSE Arca` (both NYSE American and NYSE Arca
+  have the prefix `AMEX`), `Xetra`; null for crypto and forex.
+- `currency` (added 2026-12-16): the price currency (`USD`, `EUR`), null for crypto and forex.
 - `total` counts all matches; `truncated: true` means more matched than were returned.
 - An unknown source is 404; a source without a list yet (just started, first refresh failed)
   answers 200 with an empty list and `refreshedAt: null`; invalid parameters are 400.
@@ -182,6 +243,9 @@ Since 2026-11-17 (the Downloader's decision 0008). `GET /api/v1/sources/binance/
   folder name the Downloader suggests, for the path of the subscription and the status; `exchange`
   is null for crypto and forex. The catalog does not promise candles: the lookup is the check.
 - The list is refreshed once a day; `/api/v1/status` reports it under `catalogs`.
+- On home8 the new tradingview list (Xetra, ETFs, folder names with the exchange, currency) is
+  served from about 2026-12-17 08:02 UTC; before that the old US stock list answers, with folder
+  names without the exchange (`AAPL`) and no currency. The lookup already gives the new names.
 
 ## Lookup
 
@@ -196,8 +260,16 @@ Since 2026-11-17 (the Downloader's decision 0008). `GET /api/v1/sources/binance/
 ```
 
 `symbol` is the folder name the Downloader suggests; `sourceSymbol` is the ticker at the source
-(Binance: the same; Yahoo e.g. `EURUSD` and `EURUSD=X`). `earliest` holds the first available
-date per timeframe. 422 for an unknown symbol, 503 when the source is unreachable.
+(Binance: the same; Yahoo e.g. `EURUSD` and `EURUSD=X`; TradingView e.g. `XETR-SAP` and
+`XETR:SAP`). `earliest` holds the first available date per timeframe. 422 for an unknown
+symbol, 503 when the source is unreachable.
+
+A stock has `"exchangeTimezone": "Europe/Berlin"`, `"session": { "type": "exchange", "timeZone":
+"Europe/Berlin", "open": "09:00", "close": "17:30" }` and `"currency": "EUR"` (added
+2026-12-16, left out when unknown).
+
+The flow for adding a symbol: search the catalog, look the entry up, then subscribe with the
+catalog's `sourceSymbol` in the body and its `symbol` in the path.
 
 ## Subscribe
 
@@ -221,7 +293,7 @@ Response 200 (`SubscriptionResponse`):
 
 - The path takes the folder name (`symbol`); the ticker at the source goes in the body as
   `sourceSymbol` (default: the symbol of the path). For binance both are the same; for
-  `NYSE:BRK.B` the path is `.../tradingview/BRK-B`.
+  `NYSE:BRK.B` the path is `.../tradingview/NYSE-BRK-B`.
 - Idempotent; replaces this client's subscription to the symbol completely. Other clients are
   not affected. A client needs no registration.
 - `historyFrom` applies to all timeframes, `historyFromByTimeframe` overrides it. Without a
