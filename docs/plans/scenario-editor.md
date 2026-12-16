@@ -4,9 +4,9 @@
 
 ```text
 Epic:     Scenario Editor (P1 - Workstation)
-Status:   In work; plan approved by the owner 2026-11-20; steps 1 to 8 done, step 9 done up to the owner's look
+Status:   Done 2026-12-16, approved by the owner and merged into main
 Branch:   feature/scenario-editor
-Next:     the owner's look at the whole epic and the decision on NF1 (first change); then merge, roadmap
+Next:     on the Pi: the expert files stay unchanged, NF1 measured (the Pi decides on the first change)
 Baseline: docs as of commit 692f02c (main)
 ```
 
