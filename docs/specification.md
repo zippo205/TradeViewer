@@ -331,17 +331,20 @@ Every requirement has an id. The backlog refers to these ids.
 ### 4.12 Scenarios
 
 Replaces writing an expert scenario by hand (a YAML file) and checking a scenario of a test run (a
-Pine script loaded in TradingView). Decisions 0010 and 0011.
+Pine script loaded in TradingView). Decisions 0010, 0011 and 0012.
 
 **Both pages**
 
 - **SC1** There are two pages: the scenario editor for the expert scenarios (`expert/` of the
   scenario folder, written by TradeViewer) and the test-run viewer for the scenarios of a test run
   (`test-runs/<run id>/`, written by EWTS).
-- **SC2** Opening a scenario shows a chart of its asset on its context timeframe, positioned on
-  the time span of the scenario, with the scenario drawn in groups. The user can switch the
-  timeframe; the drawing stays. The user shows and hides each group; the choice stays while
-  stepping through scenarios.
+- **SC2** Opening a scenario shows a chart of its asset on its context timeframe with only the
+  candles of the time span of the scenario (from and to as the user chose them, nothing before or
+  after), with the scenario drawn in groups. The user can switch the
+  timeframe (in the editor among the three levels of SC11); the drawing stays, and the time in
+  the middle of the chart stays in the middle with the same number of candles in view, so a lower
+  timeframe shows that time zoomed in and a higher one zoomed out. The user shows and hides each
+  group; the choice stays while stepping through scenarios.
 - **SC3** The chart of a scenario uses the logarithmic price scale by default, because the
   levels of a scenario are measured in log scale. The choice is not saved in the chart
   settings of the asset (CP2).
@@ -353,7 +356,11 @@ Pine script loaded in TradingView). Decisions 0010 and 0011.
   every 30 seconds and has a reload button.
 - **SC6** When the asset of a scenario is not in TradeViewer, the page says so and offers to add
   the asset (only after the user agrees). When the candles of the scenario's time span are not
-  stored, TradeViewer loads the history it needs, whatever the default history of AS3 is.
+  stored, TradeViewer loads the history it needs on all three levels without asking, whatever
+  the default history of AS3 is: on opening, on creating a scenario and when its span is moved
+  back. While it loads, the chart says "Data is downloading". When a level still has no candles
+  for the whole span afterwards, the page says which; such a scenario cannot be edited, and a new
+  one is not created.
 
 **Scenario editor**
 
@@ -363,34 +370,70 @@ copied by hand to the development machine, where EWTS's code is adjusted against
 - **SC7** The list holds every expert scenario: id, asset, context timeframe, verdict and draft
   mark. It can be filtered by asset, verdict and draft mark and sorted by any column.
 - **SC8** An expert scenario is drawn by TradeViewer from its named points, in the groups waves
-  (with their labels), wave 2 (its internals) and trade (entry, stop, add, stop moves, exits).
-  Every scenario opens ready to edit; there is no separate view mode.
+  (with their labels), wave 1 (its internals, labelled i-v or a-c), wave 2 (its internals,
+  labelled a-c) and trade (entry, stop, add, stop moves, exits),
+  together with its free drawings (SC20). A point of a higher level is shown on the candle of the
+  timeframe shown that made its low or high (decision 0013). Every scenario opens ready to edit;
+  there is no separate view mode.
 - **SC9** The user creates an expert scenario: asset, context timeframe (1d, or 4h for an asset
-  without exchange hours, decision 0008) and time span. Every expert scenario is long.
-- **SC10** The editor has a tool per named point, each snapping by the rules of EWTS's format:
-  a wave point (wave 1 start, wave 1 end, wave 2 end; A, B and C end of wave 2) to the open time
+  without exchange hours, decision 0008) and time span, from a range of the chart page (SC22);
+  the editor itself has no "new" button. Every expert scenario is long.
+- **SC10** The editor has a tool per named point, offered only on the timeframe of the point's
+  level (SC11): a "1-2" tool that places wave 1 start, wave 1 end and wave 2 end with three clicks,
+  an "i-v" tool and an "a-c" tool for the internals of wave 1 (the five or the three) and an
+  "a-c" tool for the internals of wave 2, each with its own start, so they are drawn without the
+  1-2 (decision 0013; a start that follows from a context point is derived, not clicked), always; tools for entry, stop, add, stop move,
+  exit at target and exit at stop for the verdicts trade-win and trade-loss only. Each point snaps
+  by the rules of EWTS's format:
+  a wave point (wave 1 start, wave 1 end, wave 2 end; the internals of waves 1 and 2) to the open time
   of its candle and the candle's wick extreme (the low for a low, the high for a high); entry and
   add to the open time and the close of the candle; an exit to the open time of the candle at the
-  price the user gives, with its share and kind (target or stop); the stop to a price, a stop move
-  to a price and the candle that caused it. Points are moved and removed like drawings (4.6).
-- **SC11** Each section (waves, wave 2, trade) has its own timeframe, chosen in the editor; a point
-  snaps to the candles of its section's timeframe whatever timeframe the chart shows.
+  price where it is placed, which the user can correct in the panel, with its share and kind
+  (target or stop); the stop to a price, a stop move to a price and the candle that caused it.
+  Snapping is done by the server. Points are moved and removed like drawings (4.6); clicking a
+  form of the level shown selects it, and the bar above the chart removes it.
+- **SC11** An expert scenario has three timeframe levels, set when it is created from the chain of
+  its context timeframe: context 1d, setup 4h, trigger 1h; or context 4h, setup 1h, trigger 15m.
+  The editor offers only these three timeframes. The waves belong to the context, the internals
+  of waves 1 and 2 to the setup, the trade to the trigger.
 - **SC12** In the panel the user sets the head of the scenario: verdict (trade-win, trade-loss,
-  no-trade), draft mark, reason, notes, the time span (from, to), the pattern of wave 2, and a
-  reason for every point (optional).
-- **SC13** The scenario is saved automatically, and only once the user has drawn, changed or
-  written something: viewing writes nothing. It is the file `expert/<id>.json` in EWTS's format.
+  no-trade), draft mark, reason, notes, the time span (from, to), the patterns of waves 1 and 2
+  (choosing the other pattern of wave 1 removes the points of the first after confirmation), a
+  reason for every point (optional), and the price, share and kind of every exit. A no-trade is
+  the waves, the reason why there is no trade, and the time span (`to`: no trade until here).
+- **SC13** The user decides when the scenario is saved (decision 0014): the panel has a Save
+  button beside Delete. It is always visible; it is enabled only while there is a change that is not saved and
+  the scenario can be written (SC14) and its levels fit (SC15), and the panel shows that there
+  are unsaved changes. Viewing
+  writes nothing, and leaving the page or opening another scenario with unsaved changes asks
+  first. The scenario is the file `expert/<id>.json` in EWTS's format.
   Reopening it rebuilds the drawing from the named points. Fields TradeViewer does not know
   (e.g. `legacy` of converted scenarios) are kept unchanged.
 - **SC14** The id is built by EWTS's rule (`<symbol>-<context tf>-<yyyy-MM>-X<n>`, the month of
-  wave 2 end, the next free number) when the scenario is first saved, so a new scenario is saved
-  from the moment its wave 2 end is placed; until then the page warns before it is left. The id
-  does not change afterwards.
+  wave 2 end, the next free number) when the scenario is first saved, so a new scenario can be
+  saved once its wave 2 end is placed; until then Save stays disabled and says why. The id does
+  not change afterwards.
 - **SC15** The editor checks the form and shows each problem at its field or point: the order of
-  the times, the fields the verdict and the pattern require, exit shares that do not add up to
-  100 %, a point outside the time span. A problem never prevents saving. Whether the reading
-  follows the rules of the strategy is checked by EWTS, not by TradeViewer.
+  the times, the fields the verdict and the patterns require (a reason for a no-trade, i-iv of a
+  five, a and b of a three), exit shares that do not add up to 100 %, a point outside the time
+  span; and whether the levels fit (decision 0013): the start and end of a nested wave on the
+  candle that made its context point, by EWTS's rule. Only a misfit of the levels disables Save
+  until it is corrected; every other problem is shown and never prevents saving. Whether the
+  reading follows the rules of the strategy is checked by EWTS, not by TradeViewer.
 - **SC16** The user deletes an expert scenario after confirmation.
+- **SC20** On every level the user draws with the tools of the chart page (4.6: lines,
+  Fibonacci, Elliott patterns such as 1-2-3-4-5 for a nested count, wave labels, text notes).
+  These drawings belong to the scenario and its level, not to the asset: they are saved in the
+  expert file (decision 0012) and do not appear on the chart page.
+- **SC21** What belongs to a level (its points and drawings) is shown on its own timeframe and on
+  the lower levels, never on a higher one. The user hides and shows each level; the choice stays
+  while stepping through scenarios.
+- **SC22** The tool rail of the chart page has a tool "scenario from a range", shown when the
+  scenario folder can be written and usable on 1d and 4h only, the two context timeframes. The
+  user drags across the chart to select a time range (shown as a band while dragging; Escape
+  cancels). Letting go opens the scenario editor with the dialog of a new scenario filled in:
+  the asset and the timeframe of the chart as asset and context, the days of the range as the
+  span. Nothing is created until the user confirms the dialog.
 
 **Test-run viewer**
 

@@ -385,11 +385,15 @@ head       format ("ewts-expert-scenario"), version (1), id, source, symbol,
            contextTimeframe (1d | 4h), direction (long), verdict (trade-win | trade-loss |
            no-trade), draft, reason, notes, from, to, createdAt, updatedAt
 waves      timeframe; wave1Start, wave1End, wave2End                   point { time, price, why }
+wave1      timeframe, pattern (impulse | leading-diagonal | three); start;
+           iEnd, iiEnd, iiiEnd, ivEnd, vEnd (a five) or aEnd, bEnd, cEnd (a three)   optional
 wave2      timeframe, pattern (zigzag | flat | expanded-flat | running-flat | triangle |
-           complex); aEnd, bEnd, cEnd                                   optional
+           complex); start; aEnd, bEnd, cEnd                            optional
 trade      timeframe; entry, stop { price, why }, add, stopMoves[],
            exits[] { time, price, share, kind (target | stop), why }   for trade-win, trade-loss
 legacy     only in converted scenarios: the old fields with no place here; ignored by EWTS
+drawings   TradeViewer's free drawings of the scenario, each with its level (context, setup,
+           trigger); ignored by EWTS like legacy                        optional
 ```
 
 - Id `<symbol>-<context tf>-<yyyy-MM>-X<n>` (`btcusdt-1d-2024-03-X1`): lower case except `X`,
@@ -397,19 +401,45 @@ legacy     only in converted scenarios: the old fields with no place here; ignor
 - `from` and `to` are the span EWTS runs over and TradeViewer shows; for `no-trade`, `to` means
   "no trade until here". A `draft` is checked by EWTS but is no acceptance test.
 - Each section names its timeframe, because a reading may mix them (1d waves, 1h internals).
+  TradeViewer writes them from the three levels of the chain of `contextTimeframe` (`1d` -> `4h`
+  -> `1h`, `4h` -> `1h` -> `15m`): `waves` the context, `wave1` and `wave2` the setup, `trade` the
+  trigger timeframe (a 4h scenario has `trade.timeframe` `15m`). A file with other section
+  timeframes is still read; EWTS reports them as notes (its SW1).
 - Snap rules: a wave point is the open time of its candle on the section's timeframe and that
   candle's wick extreme (the low for a low, the high for a high). `entry` and `add` are the open
   time and the close of the candle that closes beyond the level. An exit is the open time of the
   candle that reaches the level, at the level's price. `stop` and `stopMoves[].price` are prices;
   a stop move's time is the candle whose close led to it.
-- `aEnd` and `bEnd` are required for a zigzag and the flats. Without `cEnd`, the end of C is
+- `wave1` (added by EWTS on 2026-11-20, still version 1): the internals of wave 1, which starts
+  at `waves.wave1Start`. Its points snap like the other wave points on the section's timeframe.
+  `iEnd` to `ivEnd` are required for a five (impulse, leading diagonal), `aEnd` and `bEnd` for a
+  three; until they are set EWTS reports the file as incomplete. `vEnd` and `cEnd` are optional:
+  without them the last point is `waves.wave1End`. A file with points of the other pattern is
+  invalid for EWTS. TradeViewer draws them as i-v or a-c.
+- `start` of `wave1` and `wave2` (agreed with EWTS on 2026-11-21, optional, still version 1): the
+  same turning point as `waves.wave1Start` (wave 1) or `waves.wave1End` (wave 2) on the section's
+  timeframe. Rule: the candle of the section's timeframe whose open time lies inside the context
+  candle of that point and whose low (or high) equals the point's price; on ties the earliest
+  candle, as EWTS's swing detection does. `vEnd`/`cEnd` of wave 1 and `cEnd` of wave 2 are the
+  same rule applied to `waves.wave1End` / `waves.wave2End`. With the rule the point follows from
+  the context point. EWTS checks `start`, `vEnd`/`cEnd` and `wave2.cEnd` this way and reports a
+  deviation; it does not measure from them, the points of `waves` stay the reading it tests.
+  Files without them stay valid. Without a candle that meets the rule (a gap in the data) such a
+  point cannot be written. Assets with exchange hours: open until EWTS decides their chain.
+- `aEnd` and `bEnd` of `wave2` are required for a zigzag and the flats. Without `cEnd`, the end of C is
   `wave2End`. `add` and `stopMoves` are optional; the `share` of the exits, in percent, adds up
   to 100.
-- TradeViewer rebuilds its drawing from the points and stores no drawing records in the file. It
-  keeps `legacy` and any field it does not know unchanged when it saves.
+- TradeViewer rebuilds the drawing of the points from the points; it stores no drawing of the
+  points in the file. The named points are the only reading EWTS tests; they win over any count
+  drawn in `drawings`. It keeps `legacy` and any field it does not know unchanged when it saves.
 - Rule checks (is a point a real extreme, does the entry follow the strategy) are EWTS's;
   TradeViewer checks only the form.
-- Agreed with EWTS on 2026-11-20, not yet in its architecture: the id is fixed at the first save
+- `createdAt` and `updatedAt` are TradeViewer's and optional; EWTS does not use them. TradeViewer
+  sets `createdAt` at its first save (when missing) and `updatedAt` at every save.
+- Every time in the file is UTC with `Z`.
+- Agreed with EWTS on 2026-11-21: the `drawings` section, the level timeframes above (TradeViewer
+  decision 0012), and `createdAt`/`updatedAt` as TradeViewer's optional fields.
+- Agreed with EWTS on 2026-11-20: the id is fixed at the first save
   and stays when `wave2End` later moves into another month; a file may be incomplete (saved at
   every change), and EWTS reports it as incomplete instead of failing; `why` is optional text.
 

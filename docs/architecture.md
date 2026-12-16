@@ -132,7 +132,7 @@ Features/
 ├── Overlays          (OV1-OV5)
 ├── TestRuns          (BT1-BT7)
 ├── Alerts            (AL1-AL4)
-├── Scenarios         scenario editor (SC7-SC16) and test-run viewer (SC17-SC19)
+├── Scenarios         scenario editor (SC7-SC16, SC20, SC21) and test-run viewer (SC17-SC19)
 └── Workspace         settings (default history, last chart) and backup and restore (WS3, WS5)
 ```
 
@@ -192,6 +192,7 @@ answered with 500 without internal details.
 ```text
 Abstractions/
 ├── Messaging     the CQRS interfaces, Result, Error, FileContent
+├── Drawings      DrawingMapping: drawing records <-> Domain drawings, shared by Drawings and Scenarios (SC20)
 ├── MarketData    ICandleStore, ICandleSeriesReader (a page as the chart shows it, with warm-up), ICandleFileReader,
 │                 IDownloaderClient, ISymbolCatalog
 ├── Ewts          IEwtsClient, IScenarioFileReader, IExpertScenarioStore
@@ -470,7 +471,7 @@ GetChangesAsync(after)                              what changed since change nu
 
 ### Scenario Files
 
-Decisions 0006, 0010 and 0011. The scenario folder (`Scenarios:RootPath`) holds two kinds of scenario,
+Decisions 0006, 0010, 0011 and 0012. The scenario folder (`Scenarios:RootPath`) holds two kinds of scenario,
 each with one writer; the formats are in docs/knowledge/ewts-interface.md, "Scenario Files" and
 "Expert Scenario Files".
 
@@ -498,19 +499,58 @@ DeleteAsync(id)                       delete expert/<id>.json (SC16)
 - It writes only in `expert/`, and only when the user has changed something (SC13); viewing a
   scenario creates nothing. Files are written atomically (`<name>.part`, then rename). Nothing in
   `test-runs/` is ever written or deleted (SC19).
-- The expert file is the only record of an expert scenario: no drawing records, nothing in the
-  workspace. The store keeps the fields it does not know (`legacy`, later additions) as raw JSON
-  and writes them back unchanged.
+- The expert file is the only record of an expert scenario, nothing is in the workspace. Besides
+  the named points it holds TradeViewer's section `drawings` (decision 0012): the free drawings
+  of the scenario, each a drawing record of the workspace without the asset plus its level
+  (context, setup, trigger), checked by `DrawingRules` like any drawing. The store keeps the
+  fields it does not know (`legacy`, later additions) as raw JSON and writes them back unchanged.
+- The three levels come from the context timeframe (1d -> 4h -> 1h, 4h -> 1h -> 15m; Domain,
+  `ScenarioLevels`). Each section of the named points is written with the timeframe of its level.
+- A point placed or moved in the editor is snapped by the Api, not the browser: Web sends where
+  it was let go (time of the chart candle, price), the feature reads the candles of the level's
+  timeframe and applies the snap rules of the format (Domain, `ScenarioSnap`), and answers with
+  the scenario, its shapes and its form problems. Opening a scenario never moves a point.
 - The id is taken on the first save under a lock in the store, so two windows cannot take the same
   number; it never changes afterwards (SC14). With several windows the last save wins (WS1).
 - An expert scenario is drawn by building shapes from its named points (Application, feature
-  Scenarios) in the vocabulary of the analysis drawings; a test-run scenario brings its shapes.
+  Scenarios, `ExpertScenarioShapes`) in the vocabulary of the analysis drawings
+  (`Contracts/Overlays`), each group with its level; a test-run scenario brings its shapes. Every
+  answer of the editor (read, snap, preview, save) carries the scenario, its shapes, its form
+  problems, the timeframes of its levels and the state of its asset (SC6: whether it is in the
+  workspace and which history starts the span needs; the page sends them, after the user agreed,
+  as a history change of the asset).
+- Decision 0013 (`ScenarioTurnings`, Application; the rule in Domain, `ScenarioTurning`): for the
+  timeframe shown, every wave point of a higher level is moved, for the view only, to the candle
+  of that timeframe that made it; placing a point of a nested wave derives its start from the
+  context point; every answer carries the misfits of the levels as blocking form problems, and
+  the save refuses them. Each lookup reads the candles of the smaller timeframe inside one candle
+  of the larger.
   Both are drawn by the same primitives of the chart module (`setOverlays`).
 - An expert scenario is addressed by its id, a test-run scenario by run id and id; both are
   checked against the file name rules, so no request leaves its folder.
 - Two pages, the scenario editor and the test-run viewer (decision 0011), share one Blazor
-  component for the scenario chart, list and panel. The chart is apart from the chart page: it
+  component for the scenario chart, list and panel (`Scenarios/ScenarioChart.razor`: toolbar,
+  chart, list at the right, panel below; the pages fill the parts). The editor is
+  `/scenarios/expert/{id}`; its list (`ExpertScenarioListView`) and its levels
+  (`ScenarioLevelView`: the groups a level hides, SC21) are client state of Web. A scenario opens
+  on its context, positioned on its span (`showTimeRange`, which loads older candles as far as
+  needed and lowers the smallest bar spacing for a long span); switching the level keeps the
+  time in the middle and the number of candles in view (`ChartHost.KeepCentreOnTimeframeChange`:
+  the window in view scaled around its middle by the ratio of the timeframes), not the rule of the
+  chart page (CH3). The chart shows only the candles of the span (`ChartHost.Window`, the
+  `window` of setSeries: the module asks for pages ending at the span and keeps only the candles
+  inside it). A history the span needs (SC6) is sent as the asset's history change as soon as the
+  answer names it; the page shows "Data is downloading" over the chart, waits for the import,
+  then checks with `ScenarioCoverage` (Web) that the first and last stored candle of each level
+  cover the span, and shows the span again.
+  The log scale is on by default and not saved (SC3). The menu entry exists only when
+  `/api/scenarios` says the folder is configured. The chart is apart from the chart page: it
   takes asset, timeframe and time span from the file.
+- Opening a scenario reads the scenario and the asset list in parallel; the candles follow once
+  the scenario names asset, level and span. Measured in Docker on WSL in a headless Chromium
+  (NF1): Next and Previous click to painted candles and shapes median 104 ms, the first change
+  after the page is loaded 162 to 167 ms (the browser runs that code of the page for the first
+  time; the server answers within 5 ms); switching the level 40 to 72 ms.
 - The scenarios of a test run lie in the folder `test-runs/<run id>/`, which the test run names
   (BT4, BT5). Nothing about a trade is drawn from the
   report itself. The figures are name and value pairs written by EWTS; TradeViewer shows them as
@@ -571,8 +611,16 @@ Times are ISO 8601 UTC except in the column arrays of candles and indicators.
 /api/ewts/instances/{id}/alerts
 /api/ewts/instances/{id}/alert-settings
 /api/alerts                                   history across all instances, filters (AL2); /read marks them read (AL3)
+/api/scenarios                                whether the scenario folder is configured and writable (menu entry, editor)
 /api/scenarios/expert                         list (SC7); post saves a new expert scenario and returns its id (SC14)
-/api/scenarios/expert/{id}                    get (points and the shapes built from them), put, delete (SC13, SC16)
+/api/scenarios/expert/{id}                    get (points, drawings and the shapes built from the points), put, delete (SC13, SC16)
+/api/scenarios/expert/snap                    post: snap a placed or moved point; returns the scenario, its shapes and
+                                              problems without writing (SC10, also before the first save)
+/api/scenarios/expert/preview                 post: shapes and problems of a scenario as the editor holds it, without
+                                              writing (a point removed or a field typed before the first save)
+                                              get {id}, snap and preview take ?timeframe= (the chart's): the shapes put
+                                              the points of higher levels on its candles (decision 0013); a save whose
+                                              levels do not fit is refused with 422 scenario.levelsDoNotFit
 /api/scenarios/test-runs                      the run folders (SC17)
 /api/scenarios/test-runs/{runId}              the scenarios of a run
 /api/scenarios/test-runs/{runId}/{id}         one test-run scenario with its shapes (SC18)
@@ -643,7 +691,9 @@ TradeViewer.Chart/src/
 ├── tools/                 interaction: time-to-index mapping, geometry and hit testing, dragging,
 │                          pointer input taken before the chart, tool state machine
 └── primitives/            the drawing layer (one series primitive holding all drawings, one class
-                           per drawing type on it) and the overlay shapes
+                           per drawing type on it); overlays/: the read-only shapes of overlays and
+                           scenarios (one series primitive below the drawings, colours by role OV6,
+                           groups hidden by key, the detail text on pointing)
 ```
 
 ### Interop Contract
@@ -651,8 +701,13 @@ TradeViewer.Chart/src/
 ```text
 Blazor -> chart    createPane, setSeries(asset, timeframe), setIndicators, setDrawings,
                    setOverlays, setTool(tool, style), setDrawingOptions(magnet, hidden),
-                   selectDrawing, setOptions, refresh, dispose
-chart  -> Blazor   drawingCreated, drawingChanged, selectionChanged, toolChanged, indicatorAction(id, action)
+                   selectDrawing, setOptions, refresh, dispose;
+                   setScenarioPoints(points), setScenarioTool(tool), selectScenarioPoint(key),
+                   showTimeRange(from, to, margin), visibleTimeRange, setRangeTool(on);
+                   setSeries takes an optional window (from, to) for the scenario pages
+chart  -> Blazor   drawingCreated, drawingChanged, selectionChanged, toolChanged, indicatorAction(id, action);
+                   pointPlaced(field, index, time, price, kind), pointSelected(key), scenarioToolChanged;
+                   rangeSelected(from, to), rangeToolChanged(on)
 ```
 
 Deleting a drawing is an action of Web (the bar of the selected drawing, the Delete key): Web
@@ -662,7 +717,8 @@ context menu; the bar of the selected drawing does what one would.
 - `ChartHost` (Web) wraps the calls in typed C# methods; events return through a
   `DotNetObjectReference`. Built so far: createPane, setSeries (asset, timeframe, tick size),
   setOptions (price scale mode), refresh, dispose, the drawing calls and events, and setIndicators
-  with indicatorAction; the calls for overlays come with their epic. Four helpers of the module serve
+  with indicatorAction; the module has setOverlays(groups, hiddenKeys), taking the group records of the Api as
+  they are, which ChartHost wraps with the scenario page. Four helpers of the module serve
   the page: `bindDrawingEvents` (the events of a pane to ChartHost), `bindIndicatorActions` (hide,
   settings, remove from a legend line), `bindPageKeys` (Delete, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z on the
   page, not while typing in a field) and `warnWhenLeaving`.
@@ -805,12 +861,31 @@ context menu; the bar of the selected drawing does what one would.
   it.
 - Zoom, pan and crosshair are handled in the browser without a request (NF2). The module keeps
   the number of visible candles and the anchor itself when the timeframe or asset changes (CH3).
-- The scenario editor has point tools (SC10) beside the drawing tools: each places
-  one named point and snaps it to a candle of its section's timeframe (SC11), reading that candle
-  with one `/api/candles` request when the chart shows another timeframe, as the wave-label lookup
-  does. Web saves the points to the expert file instead of the workspace and redraws the shapes
-  built from them. Toolbars, the instance selector and the corner display (OV5) are
+- The scenario editor has point tools (SC10) beside the drawing tools of the chart page (SC20).
+  A point tool is offered only on the timeframe of its level; while a point is dragged only the
+  point follows the pointer, and when it is let go Web asks the Api to snap it and redraws the
+  shapes from the answer (chapter 8). In the module the named points are handles
+  (`tools/scenarioPoints.ts`, `primitives/scenarioHandles.ts`, drawn on top): Web passes every
+  point with "editable" set for those of the level shown; a tool lists the fields it places one
+  after the other ("1-2": wave 1 start, wave 1 end, wave 2 end). `PointerInput` asks the named
+  points before the drawings; one thing is selected at a time, a point or a drawing, and one tool
+  is in use, a point tool or a drawing tool. The free drawings use the same interaction as on the chart
+  page; Web saves them, with their level, into the expert file instead of the workspace. What a
+  level holds is drawn on its own timeframe and the lower ones (SC21). Toolbars, the instance selector and the corner display (OV5) are
   Blazor components next to the canvas.
+- The range tool of the chart page (SC22, `tools/rangeSelection.ts`, `primitives/rangeBand.ts`):
+  a press starts a band at the candle under the pointer, the band follows the pointer by whole
+  candles, letting go reports the open times of the first and the last candle (rangeSelected)
+  and puts the tool away. It is one more target of `PointerInput`, before the drawings; choosing
+  it puts the drawing tool away and the other way round. The chart page then opens
+  `/scenarios/expert?new&source=&symbol=&context=&from=&to=` (days, UTC); the editor reads the
+  query once, opens the dialog of a new scenario with these values and removes the query from
+  the address.
+- Forms of a scenario are selected by a click (decision 0013, `tools/overlaySelection.ts`): Web
+  names the selectable groups (`setOverlaySelectable`, the level shown); a click on a shape of
+  one reports `overlayClicked(group, key)` (the key of a trade marker names its point) and is
+  not passed to the chart; the selection is drawn bolder (`selectOverlay`). It is a target of
+  `PointerInput` after the named points and before the drawings.
 
 ---
 
@@ -888,7 +963,10 @@ stops the start with a clear message, and so does an output root or a scenario f
 does not exist (a missing mount; the output root is never created), and a data path that is,
 or lies inside, the output root or the scenario folder. A path may start with `~` (home
 folder); a relative path is resolved against the content root of the Api. A `Scenarios:RootPath`
-that is not writable switches off only the editor's writing (SC9 to SC16); both pages still show the scenarios. EWTS instances are not configured here; the user
+that is not writable switches off only the editor's writing (SC9 to SC16, SC20); both pages still show the scenarios.
+Whether it is writable is asked of the system (`access`, for `expert/`, or for the root while
+`expert/` does not exist), without writing a test file there (decision 0010); the data path is
+checked by writing one. EWTS instances are not configured here; the user
 registers them (EW1).
 
 ---

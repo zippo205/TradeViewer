@@ -8,6 +8,7 @@ import {
   type HistogramData,
   type IChartApi,
   type ISeriesApi,
+  type Logical,
   type LogicalRange as ChartLogicalRange,
   type MouseEventParams,
   type UTCTimestamp,
@@ -15,12 +16,19 @@ import {
 import type { Bar } from "./data/bars";
 import { CandleRequestError, fetchCandles, type SeriesKey } from "./data/candleClient";
 import { fetchGaps, gapText, placeGaps, type Gap } from "./data/gaps";
-import { FIRST_PAGE_SIZE, OLDER_PAGE_SIZE, REFRESH_PAGE_SIZE, SeriesData, shouldLoadOlder } from "./data/seriesData";
+import { FIRST_PAGE_SIZE, OLDER_PAGE_SIZE, REFRESH_PAGE_SIZE, SeriesData, shouldLoadOlder, type SeriesWindow } from "./data/seriesData";
 import { GAP_ID_PREFIX, GapMarkers } from "./gapMarkers";
+import { parseGroups, type OverlayGroupRecord } from "./primitives/overlays/overlay";
+import { OverlayLayer } from "./primitives/overlays/overlayLayer";
+import { ScenarioHandles } from "./primitives/scenarioHandles";
+import { RangeBand } from "./primitives/rangeBand";
+import { RangeSelection, type RangeEvents } from "./tools/rangeSelection";
+import { OverlaySelection, type OverlaySelectionEvents } from "./tools/overlaySelection";
+import { ScenarioPointInteraction, type ScenarioHandle, type ScenarioPointEvents, type ScenarioTool } from "./tools/scenarioPoints";
 import type { IndicatorInstance } from "./indicators/indicator";
 import { IndicatorSet } from "./indicators/indicatorSet";
 import type { IndicatorAction } from "./indicators/legend";
-import type { Drawing, DrawingStyle, ToolCode } from "./primitives/drawing";
+import type { Anchor, Drawing, DrawingStyle, ToolCode } from "./primitives/drawing";
 import { DrawingLayer } from "./primitives/drawingLayer";
 import type { Point } from "./tools/geometry";
 import { DrawingInteraction, type DrawingEvents, type DrawingOptions } from "./tools/interaction";
@@ -37,6 +45,8 @@ export interface SeriesRequest extends SeriesKey {
   readonly tickSize: number;
   /** The timeframes of the asset with candles; the smallest gives anchors their exact times (step 9). */
   readonly timeframes?: readonly string[];
+  /** Only the candles of this time window (the span of a scenario, SC2); without it the whole history. */
+  readonly window?: SeriesWindow | null;
 }
 
 export interface PaneOptions {
@@ -73,6 +83,17 @@ export interface PaneStats {
   readonly drawingChanges: number;
   readonly selectedDrawing: string | undefined;
   readonly tool: ToolCode | undefined;
+  /** Overlay shapes drawn at the last paint (hidden groups and shapes off the candles not counted). */
+  readonly overlayShapes: number;
+  /** Handles of named points, the point tool in use, the field it places next, the selected point, points placed or let go. */
+  readonly scenarioHandles: number;
+  readonly scenarioTool: string | undefined;
+  readonly scenarioNext: string | undefined;
+  readonly selectedPoint: string | undefined;
+  readonly pointsPlaced: number;
+  readonly rangeTool: boolean;
+  readonly selectedOverlay: { readonly group: string; readonly key?: string } | undefined;
+  readonly rangeBand: { from: number; to: number } | undefined;
 }
 
 /**
@@ -80,6 +101,9 @@ export interface PaneStats {
  * scrolling back, last-close line and the jump to the latest candle (CH1 to CH5). It fetches its
  * candles itself; zoom, pan and crosshair need no request (NF2).
  */
+/** The smallest bar spacing of Lightweight Charts by default, in pixels. */
+const MIN_BAR_SPACING = 0.5;
+
 export class ChartPane {
   private readonly chart: IChartApi;
   private readonly candles: ISeriesApi<"Candlestick">;
@@ -90,11 +114,25 @@ export class ChartPane {
   private readonly tooltip: HTMLDivElement;
   private readonly gapMarkers = new GapMarkers();
   private gaps: Gap[] = [];
+  private readonly overlayLayer = new OverlayLayer(
+    () => this.timeMapping(),
+    () => this.theme.background,
+  );
   private readonly drawingLayer = new DrawingLayer(
     () => this.timeMapping(),
     () => this.data.bars,
   );
   private readonly drawingInteraction: DrawingInteraction;
+  private readonly scenarioHandles: ScenarioHandles;
+  private readonly scenarioPoints: ScenarioPointInteraction;
+  private scenarioListener: Partial<ScenarioPointEvents> = {};
+  private pointsPlaced = 0;
+  private readonly rangeBand: RangeBand;
+  private readonly rangeSelection: RangeSelection;
+  private rangeListener: Partial<RangeEvents> = {};
+  private readonly overlaySelection: OverlaySelection;
+  private overlayListener: Partial<OverlaySelectionEvents> = {};
+  private seriesLoaded: Promise<void> = Promise.resolve();
   private readonly pointerInput: PointerInput;
   private drawingListener: Partial<DrawingEvents> = {};
   private drawingsCreated = 0;
@@ -189,6 +227,9 @@ export class ChartPane {
     // Gaps the source confirmed show as icons at the bottom of the chart (MD4).
     this.candles.attachPrimitive(this.gapMarkers);
 
+    // Overlays and scenarios (OV1-OV6, SC8): read-only shapes below the user's drawings.
+    this.candles.attachPrimitive(this.overlayLayer);
+
     // The drawings of the asset (DR3), on every timeframe; the pointer is taken before the chart gets it.
     this.candles.attachPrimitive(this.drawingLayer);
     this.drawingInteraction = new DrawingInteraction(
@@ -202,14 +243,66 @@ export class ChartPane {
           this.drawingChanges++;
           this.drawingListener.drawingChanged?.(drawing);
         },
-        selectionChanged: (id) => this.drawingListener.selectionChanged?.(id),
+        selectionChanged: (id) => {
+          if (id !== undefined) {
+            this.scenarioPoints.select(undefined); // one thing is selected at a time: a drawing or a point
+          }
+
+          this.drawingListener.selectionChanged?.(id);
+        },
         toolChanged: (tool) => this.drawingListener.toolChanged?.(tool),
       },
       undefined,
       (drawing, changed) => this.exactTimes(drawing, changed),
     );
     this.drawingLayer.bind(this.drawingInteraction);
-    this.pointerInput = new PointerInput(canvasHost, this.chart, this.drawingInteraction);
+
+    // The named points of an expert scenario (SC10): handles on top, taken before the drawings.
+    const pointSurface = {
+      pointOf: (anchor: Anchor) => this.drawingLayer.pointOf(anchor),
+      anchorAt: (point: Point, magnet: boolean) => this.drawingLayer.anchorAt(point, magnet),
+      redraw: () => this.scenarioHandles.redraw(),
+    };
+    this.scenarioHandles = new ScenarioHandles(pointSurface, () => this.theme.background);
+    this.scenarioPoints = new ScenarioPointInteraction(pointSurface, {
+      pointPlaced: (field, index, time, price, kind) => {
+        this.pointsPlaced++;
+        this.scenarioListener.pointPlaced?.(field, index, time, price, kind);
+      },
+      pointSelected: (key) => {
+        if (key !== undefined) {
+          this.drawingInteraction.select(undefined);
+        }
+
+        this.scenarioListener.pointSelected?.(key);
+      },
+      scenarioToolChanged: (code) => this.scenarioListener.scenarioToolChanged?.(code),
+    });
+    this.scenarioHandles.bind(this.scenarioPoints);
+    this.candles.attachPrimitive(this.scenarioHandles);
+
+    // The range tool of the chart page (SC22): a band while dragging, the range reported when let go.
+    const rangeSurface = {
+      anchorAt: (point: Point, magnet: boolean) => this.drawingLayer.anchorAt(point, magnet),
+      xOf: (time: number) => {
+        const index = this.drawingLayer.indexOf(time);
+        const x = index === undefined ? null : this.chart.timeScale().logicalToCoordinate(index as Logical);
+        return x === null ? undefined : x;
+      },
+      redraw: () => this.rangeBand.redraw(),
+    };
+    this.rangeBand = new RangeBand(rangeSurface, () => this.chart.timeScale().options().barSpacing);
+    this.rangeSelection = new RangeSelection(rangeSurface, {
+      rangeSelected: (from, to) => this.rangeListener.rangeSelected?.(from, to),
+      rangeToolChanged: (on) => this.rangeListener.rangeToolChanged?.(on),
+    });
+    this.rangeBand.bind(this.rangeSelection);
+    this.candles.attachPrimitive(this.rangeBand);
+    // A form of an expert scenario is selected by clicking it (decision 0013); a handle on top of it wins.
+    this.overlaySelection = new OverlaySelection(this.overlayLayer, {
+      overlayClicked: (group, key) => this.overlayListener.overlayClicked?.(group, key),
+    });
+    this.pointerInput = new PointerInput(canvasHost, this.chart, [this.rangeSelection, this.scenarioPoints, this.overlaySelection, this.drawingInteraction]);
     this.latestButton = document.createElement("button");
     this.latestButton.type = "button";
     this.latestButton.className = "tv-chart-latest";
@@ -222,7 +315,7 @@ export class ChartPane {
     this.chart.subscribeCrosshairMove((event) => {
       this.showLegend(event);
       this.indicatorSet.showValues(event.time === undefined ? undefined : (event.time as number));
-      this.showGapTooltip(event);
+      this.showTooltip(event);
     });
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => this.onRangeChanged(range));
   }
@@ -231,7 +324,61 @@ export class ChartPane {
    * Shows another asset or timeframe. The number of visible candles is kept; the view stays at the
    * latest candles or, scrolled back within the same asset, at the same time (CH3).
    */
-  async setSeries(request: SeriesRequest): Promise<void> {
+  setSeries(request: SeriesRequest): Promise<void> {
+    this.seriesLoaded = this.loadSeries(request);
+    return this.seriesLoaded;
+  }
+
+  /**
+   * Positions the chart on a time span (SC2), with a small margin on both sides: waits for the series being loaded,
+   * loads older pages until the start of the span is in memory (or the history ends), then sets the view. Another
+   * setSeries meanwhile wins: then nothing is changed.
+   */
+  async showTimeRange(from: number, to: number, margin: boolean = true): Promise<void> {
+    await this.seriesLoaded;
+    const generation = this.generation;
+    for (let attempt = 0; attempt < 100 && generation === this.generation && this.data.hasMore && (this.data.oldestTime ?? 0) > from; attempt++) {
+      if (this.loadingOlder) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        continue;
+      }
+
+      const oldest = this.data.oldestTime;
+      await this.loadOlder();
+      if (this.data.oldestTime === oldest) {
+        break; // the page failed or brought nothing: show what is there
+      }
+    }
+
+    const mapping = this.timeMapping();
+    const first = mapping?.indexOf(from);
+    const last = mapping?.indexOf(to);
+    if (generation !== this.generation || this.disposed || first === undefined || last === undefined) {
+      return;
+    }
+
+    const bars = margin ? Math.max(2, Math.round((last - first) * 0.05)) : 0;
+    // The library does not zoom out below its smallest bar spacing (0.5 px); a long span of a small timeframe (a year
+    // of 4h candles) needs less, so it is lowered as far as the span needs, never below 0.05 px.
+    const width = this.chart.timeScale().width();
+    const spacing = width / Math.max(1, last - first + 2 * bars + 1);
+    if (spacing < MIN_BAR_SPACING) {
+      this.chart.timeScale().applyOptions({ minBarSpacing: Math.max(0.05, spacing * 0.95) });
+    }
+
+    this.chart.timeScale().setVisibleLogicalRange({ from: first - bars, to: last + bars });
+  }
+
+  /** The times of the first and the last candle in view (Unix seconds), or undefined without candles. */
+  visibleTimeRange(): { from: number; to: number } | undefined {
+    const range = this.chart.timeScale().getVisibleLogicalRange();
+    const mapping = this.timeMapping();
+    const from = range === null ? undefined : mapping?.timeOf(Math.ceil(range.from));
+    const to = range === null ? undefined : mapping?.timeOf(Math.floor(range.to));
+    return from === undefined || to === undefined ? undefined : { from, to };
+  }
+
+  private async loadSeries(request: SeriesRequest): Promise<void> {
     const started = performance.now();
     const generation = ++this.generation;
     const previous = this.request;
@@ -245,8 +392,8 @@ export class ChartPane {
 
     let data: SeriesData;
     try {
-      data = new SeriesData();
-      data.setLatest(await this.fetchPage(request, undefined, FIRST_PAGE_SIZE));
+      data = new SeriesData(request.window ?? undefined);
+      data.setLatest(await this.fetchPage(request, request.window?.to, FIRST_PAGE_SIZE));
     } catch (error) {
       if (generation === this.generation) {
         this.showError(error);
@@ -301,7 +448,7 @@ export class ChartPane {
     void this.indicatorSet.refresh();
     let page;
     try {
-      page = await this.fetchPage(request, undefined, FIRST_PAGE_SIZE);
+      page = await this.fetchPage(request, request.window?.to, FIRST_PAGE_SIZE);
     } catch {
       return; // the chart keeps what it shows; the next event or a reload tries again
     }
@@ -377,6 +524,14 @@ export class ChartPane {
     this.chart.timeScale().setVisibleLogicalRange(latestRange(range.to - range.from, this.data.bars.length));
   }
 
+  /**
+   * Shows read-only shapes (OV1-OV6, SC8) as the Api gives them, placed by time and price on every timeframe; the
+   * groups whose keys are given are hidden (OV2, SC2, SC21). An empty list removes them.
+   */
+  setOverlays(groups: readonly OverlayGroupRecord[] | null | undefined, hiddenKeys?: readonly string[] | null): void {
+    this.overlayLayer.set(parseGroups(groups), hiddenKeys ?? []);
+  }
+
   /** Shows these drawings of the asset (DR3), placed by time and price on the candles of the timeframe shown. */
   setDrawings(drawings: readonly Drawing[]): void {
     this.drawingInteraction.setDrawings(drawings);
@@ -389,7 +544,70 @@ export class ChartPane {
 
   /** Chooses the tool to place next (undefined: the pointer); a style given replaces the default of the tool. */
   setTool(tool: ToolCode | null | undefined, style?: DrawingStyle | null, extras?: Record<string, unknown> | null): void {
+    if (tool !== null && tool !== undefined && this.scenarioPoints.tool() !== undefined) {
+      this.scenarioPoints.setTool(undefined); // one tool at a time
+    }
+
+    if (tool !== null && tool !== undefined) {
+      this.rangeSelection.setActive(false);
+    }
+
     this.drawingInteraction.setTool(tool ?? undefined, style ?? undefined, extras ?? {});
+  }
+
+  /**
+   * The named points of an expert scenario (SC10): those of the level shown are editable and get a handle; the
+   * others are drawn by the overlay only. Called with the points the server snapped; an empty list removes them.
+   */
+  setScenarioPoints(points: readonly ScenarioHandle[] | null | undefined): void {
+    this.scenarioPoints.setPoints(points ?? []);
+  }
+
+  /** A point tool ("1-2", "i-v", an exit, ...), or the pointer with null. Choosing one puts the drawing tool away. */
+  setScenarioTool(tool: ScenarioTool | null | undefined): void {
+    if (tool !== null && tool !== undefined) {
+      this.drawingInteraction.setTool(undefined);
+      this.rangeSelection.setActive(false);
+    }
+
+    this.scenarioPoints.setTool(tool ?? undefined);
+  }
+
+  /** The range tool of the chart page (SC22), on or off. Choosing it puts the other tools away. */
+  setRangeTool(on: boolean | null | undefined): void {
+    if (on === true) {
+      this.drawingInteraction.setTool(undefined);
+      this.scenarioPoints.setTool(undefined);
+    }
+
+    this.rangeSelection.setActive(on === true);
+  }
+
+  onRangeEvents(listener: Partial<RangeEvents>): void {
+    this.rangeListener = listener;
+  }
+
+  /** The groups whose shapes can be selected by a click (the forms of the level shown); an empty list: none. */
+  setOverlaySelectable(keys: readonly string[] | null | undefined): void {
+    this.overlayLayer.setSelectable(keys ?? []);
+  }
+
+  /** Selects a group, or one shape of it by its key, or nothing. */
+  selectOverlay(group: string | null | undefined, key?: string | null): void {
+    this.overlayLayer.select(group ?? undefined, key ?? undefined);
+  }
+
+  onOverlayEvents(listener: Partial<OverlaySelectionEvents>): void {
+    this.overlayListener = listener;
+  }
+
+  /** Selects a point by its key ("<field>" or "<field>#<index>"), or none. */
+  selectScenarioPoint(key: string | null | undefined): void {
+    this.scenarioPoints.select(key ?? undefined);
+  }
+
+  onScenarioPointEvents(listener: Partial<ScenarioPointEvents>): void {
+    this.scenarioListener = listener;
   }
 
   /** The magnet and "all drawings hidden" (DR2, DR6). */
@@ -473,6 +691,15 @@ export class ChartPane {
       drawingChanges: this.drawingChanges,
       selectedDrawing: this.drawingInteraction.selected(),
       tool: this.drawingInteraction.tool(),
+      overlayShapes: this.overlayLayer.drawnCount(),
+      scenarioHandles: this.scenarioPoints.visible().length,
+      scenarioTool: this.scenarioPoints.tool(),
+      scenarioNext: this.scenarioPoints.nextField(),
+      selectedPoint: this.scenarioPoints.selected(),
+      pointsPlaced: this.pointsPlaced,
+      rangeTool: this.rangeSelection.isActive(),
+      selectedOverlay: this.overlayLayer.selected(),
+      rangeBand: this.rangeSelection.band(),
     };
   }
 
@@ -725,16 +952,21 @@ export class ChartPane {
     this.gapMarkers.set(placeGaps(this.data.bars, gaps));
   }
 
-  /** Pointing at a gap icon shows from when to when candles are missing, and why (MD4). */
-  private showGapTooltip(event: MouseEventParams): void {
+  /**
+   * Pointing at a gap icon shows from when to when candles are missing, and why (MD4); pointing at an overlay shape
+   * shows its detail under the title of its group (SC4).
+   */
+  private showTooltip(event: MouseEventParams): void {
     const id = typeof event.hoveredObjectId === "string" ? event.hoveredObjectId : "";
     const marker = id.startsWith(GAP_ID_PREFIX) ? this.gapMarkers.get(Number(id.slice(GAP_ID_PREFIX.length))) : undefined;
-    if (marker === undefined || event.point === undefined) {
+    const overlay = marker === undefined ? this.overlayLayer.hovered(id) : undefined;
+    const text = marker !== undefined ? gapText(marker.gap) : overlay !== undefined ? overlay.group.title + "\n" + (overlay.shape.detail ?? overlay.shape.text ?? "") : undefined;
+    if (text === undefined || event.point === undefined) {
       this.tooltip.hidden = true;
       return;
     }
 
-    this.tooltip.textContent = gapText(marker.gap);
+    this.tooltip.textContent = text;
     this.tooltip.hidden = false;
 
     // Above the icon, kept inside the chart.
