@@ -550,7 +550,10 @@ Scripts    chart-check, measure (the asset is chosen in the watchlist now), wave
 Docs       architecture (measurement, the write check), runbook (checking the scenario folder);
            README unchanged (it has the command already). Roadmap after the owner's approval.
 Tests      672 unit, 275 integration, 19 architecture, 251 Vitest.
-Open       the owner's look; NF1 on the first change; the Pi only with the owner's go-ahead.
+Open       the owner's look; NF1 on the first change. Agreed with the owner (2026-11-21): after
+           the look, merge into main, then deploy main to the Pi with /data/ewts/scenarios/expert/
+           holding the 13 converted scenarios (docker-compose.scenarios.yml); there check that the
+           files stay unchanged and measure NF1 (the Pi decides on the first change).
 ```
 
 # Proposals
