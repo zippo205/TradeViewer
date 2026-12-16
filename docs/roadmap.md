@@ -19,7 +19,7 @@ its converted expert scenarios; the Test-Run Viewer needs the test-run files EWT
 | Watchlists | done (2026-11-16) |
 | Drawing Tools | done (2026-11-17) |
 | Symbol Catalog | done (2026-11-17) |
-| Stocks and ETFs | open |
+| Stocks and ETFs | in progress |
 | Test-Run Viewer | open |
 | Indicators | done (2026-11-18) |
 | Downloader Monitoring | done (2026-11-18) |

@@ -113,8 +113,9 @@ Every requirement has an id. The backlog refers to these ids.
   there. There is no live price: a closed candle shows after the Downloader has written it, up
   to about one update cycle later (15 minutes). For an asset with exchange hours TradeViewer
   checks only during its trading hours and until the trading day counts as over (30 minutes
-  after the close), then once more for the day's 1d candle; not at night, at weekends or on
-  holidays. Its data comes about 15 minutes late from the source.
+  after the close), then once more for the day's 1d candle; not at night or at weekends
+  (holidays are not known, so on a holiday it checks and finds nothing). Its data comes about
+  15 minutes late from the source.
 - **MD3** A chart offers the timeframes the Downloader holds for the asset. For an asset that
   trades around the clock or through the week (crypto, Forex), a timeframe the source does not
   provide is built from the largest fitting one, aligned to its trading week. An asset with

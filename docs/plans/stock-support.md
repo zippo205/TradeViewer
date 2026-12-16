@@ -1,0 +1,201 @@
+# Implementation Plan: Stocks and ETFs
+
+## Status
+
+```text
+Epic:     Stocks and ETFs (P1 - Workstation)
+Status:   In work; plan, proposals and Q1/Q2 approved by the owner 2026-12-16
+Branch:   feature/stock-support
+Next:     step 1
+Baseline: docs as of commit abdd122 (main)
+```
+
+Update this section whenever a step is completed.
+
+---
+
+# Why This Epic Comes Now
+
+- The Downloader provides US and Xetra stocks and ETFs through `tradingview` since 2026-12-16
+  (deployed on home8).
+- The owner wants it before the Test-Run Viewer, which still waits for EWTS's test-run files.
+- It needs Symbol Catalog and Downloader Monitoring, both done.
+
+---
+
+# Knowledge Sources
+
+```text
+docs/specification.md
+    -> AS2 (picker with exchange and currency, no fixed list), AS3 (no 4h subscribed), AS6 (currency,
+       daily change by trading day), MD2 (checks along the session), MD3 (no 4h), MD7 (UTC),
+       MD8 (current 1d/1w candle without volume), MD9 (1d/1w from their files), CH1 (title line),
+       SC22 (no scenario tool on stocks)
+docs/architecture.md
+    -> 5 (SymbolInfo, Session, TimeframeAggregator, CandleFileRules), 6 (flow, sync, serving
+       candles, without the Downloader), 7 (copied contracts), 9 (/api/candles), 10 (chart module)
+docs/decisions/0008, 0009, 0015, 0016
+docs/knowledge/downloader-interface.md
+    -> Output Layout, symbols.json, Header Format, TradingView, Symbol Catalog, Lookup
+```
+
+---
+
+# Scope
+
+In scope:
+
+- Reading the header format (`tradingview`); a file reader chosen by the source.
+- Exchange sessions in their time zones with summer time: the trading day, the periods of 1h
+  and 1d/1w candles of a session, the session windows of the sync.
+- The currency (and the exchange, from the catalog) stored with the asset and shown in the
+  picker, the watchlist row and the chart's title line.
+- `tradingview` offered in the picker; no fixed list for it.
+- No 4h for assets with exchange hours: not subscribed, not served, button disabled.
+- The current candle along the session; 1d and 1w without volume.
+- The daily change of a watchlist row by trading day.
+- The sync of an asset with exchange hours only in its session windows.
+- No scenario tool on a stock chart.
+
+Not in scope:
+
+- `yahoo` and Forex (session `newYorkClose`), building timeframes a source lacks (MD3 for Forex).
+- Scenarios of stocks (decision 0016).
+- Holidays and early closes: the Downloader does not list them (see P4).
+- Gaps inside stock files: the Downloader does not report them yet.
+
+---
+
+# Design
+
+## Domain
+
+```text
+Assets/Session         + methods of an exchange session, with TimeZoneInfo (IANA ids; summer time):
+                         TradingDay(time) -> the trading date a time belongs to
+                         OpenAt(date), CloseAt(date) -> UTC instants of that day
+                         HasExchangeHours (Type == Exchange)
+Assets/SymbolInfo      + Currency (string?, e.g. USD, EUR), Exchange (string?, from the catalog)
+Assets/AssetTimeframes which timeframes an asset has: the source's, without 4h for exchange
+                         hours (decisions 0008, 0015); used when adding (AS3) and serving (MD3)
+MarketData/SessionPeriods
+                       the period a candle of a timeframe belongs to, along the session:
+                         continuous: Timeframes.OpenTime as today
+                         exchange 15m/1h: from the session open in steps of the timeframe, the
+                           last one cut at the close (US 1h 15:30-16:00)
+                         exchange 1d: 00:00 UTC of the trading date; 1w: the Monday of it
+MarketData/TimeframeAggregator
+                       CurrentCandle takes the session: the period from SessionPeriods; for
+                         exchange hours 1d is built from the smallest timeframe, without volume,
+                         and 1w from the closed 1d candles of the week plus the current 1d (P1)
+Assets/RowFigures      + Of for exchange hours: previous close = the newest 1d candle before
+                         the trading date of the last close; the last close is the day's 1d
+                         close once that candle exists (P2)
+```
+
+`Candle.Volume` stays `double`; "no volume" of the current candle is a flag on the page
+(`CandleSeriesPage.CurrentWithoutVolume`), not a NaN in the domain; the endpoint writes it as
+null (P3).
+
+## Infrastructure
+
+```text
+MarketData/Files/HeaderCandleFileReader
+                       timestamp,open,high,low,close,volume with a header row; optional columns
+                       by name ignored; an empty value in a required column is invalid; rows
+                       checked with CandleFileRules as today
+MarketData/Files/CandleFileReaders
+                       the reader per source: binance -> Binance format, tradingview -> header
+                       format; an unknown source is an import error, not a crash
+MarketData/Downloader/Contracts
+                       copied again from Downloader.Contracts (currency in catalog and lookup)
+MarketData/Sync/SyncSchedule
+                       due times of an asset: continuous as today; exchange hours only from the
+                       session open until 45 minutes after the close (the day is over after 30
+                       minutes, the Downloader's next cycle follows), Monday to Friday local
+Workspace script 0008  assets.currency, assets.exchange (NULL for every existing asset)
+```
+
+## Application and Api
+
+- Assets: `SymbolSources.Chartable` = binance, tradingview. The catalog search passes exchange
+  and currency through; adding takes the exchange from the picked catalog entry and the currency
+  from the lookup. A tradingview asset without the Downloader: "Stocks and ETFs are added while
+  the Downloader is reachable."
+- Subscriptions and AS7 send only the asset's timeframes (`AssetTimeframes`).
+- `/api/candles`: 4h of an exchange asset is 422; the current candle along the session; for
+  1d/1w of exchange hours its volume is null in the `v` column (P3).
+- Watchlist rows and asset responses carry currency and exchange.
+
+## Chart module and Web
+
+- Chart module: the last element's volume can be missing: no volume bar for it.
+- Watchlist row: last close with currency. Chart title line: name, source, exchange, currency.
+- Picker: source choice binance | tradingview; each hit shows exchange and currency.
+- Timeframe buttons: 4h disabled for exchange assets (from the asset's timeframes).
+- Tool rail: "scenario from a range" not shown for an asset with exchange hours (SC22).
+
+---
+
+# Steps
+
+```text
+1  Data for development and tests: a few tradingview symbols on the Pi's Downloader under a dev
+   client (question Q1), their folders synced into the frozen copy ~/marketdata; small real files
+   copied into tests/fixtures/marketdata/tradingview (US and Xetra, 15m/1h/1d/1w, a summer time
+   change). The old TEAM and TSLA folders of the frozen copy stay unused.
+2  Domain: Session methods, SessionPeriods, AssetTimeframes, TimeframeAggregator along the
+   session, RowFigures by trading day. Unit tests with New York and Berlin across the summer time
+   changes (2026-03-08 US, 2026-03-29 EU: the weeks the offset differs), the 30-minute bars, the
+   Xetra 17:00 4h bar never asked for, weekly from daily.
+3  Header format reader and readers per source; import of a tradingview asset from the frozen
+   copy and from fixtures; MD6 for broken header files. Integration tests.
+4  Contracts copied again, script 0008 (currency, exchange), SymbolInfo, lookup and catalog
+   mapping; the Downloader client tested with recorded answers of the Pi's catalog (SAP, BRK-B).
+5  Assets and Api: tradingview chartable, add flow with exchange and currency, subscriptions
+   without 4h, /api/candles (422 for 4h, current candle, no volume), watchlist figures, sync
+   schedule along the session. Handler and endpoint tests.
+6  Web and chart module: picker, row, title line, timeframe buttons, no volume bar for the
+   current 1d/1w candle, no scenario tool. Vitest; browser check: add XETR:SAP and NASDAQ:AAPL
+   (against a fake Downloader on WSL serving recorded answers), chart all timeframes, 4h
+   disabled, the current daily candle without volume.
+7  Finish: a dev run against the Pi's Downloader with the dev client (adds, imports, syncs a
+   session), Docker (time zone data in the image), NF1 with a stock, README, runbook,
+   architecture (5, 6, 9, 10), knowledge; the owner's look. Pi only with the owner's go-ahead.
+```
+
+---
+
+# Proposals
+
+```text
+P1  The current weekly candle of a stock is built from the closed 1d candles of the week plus
+    the current 1d candle, not from 15m: the days already over then carry the official values
+    (closing auction), only today is built.
+P2  Once the 1d candle of a trading day exists, the watchlist row shows its close (with the
+    closing auction) as the last close, at the time of the session close; before that the close
+    of the newest 15m candle.
+P3  "No volume" travels as null in the `v` column of the last element; the chart module draws
+    no volume bar for null. No separate flag in the response.
+P4  Holidays and early closes are not known (the Downloader does not list them): on a holiday
+    the sync still checks during the session window and finds nothing, which costs a few
+    requests. MD2 said "not on holidays"; corrected to "not at night or at weekends" (done).
+P5  The exchange of an asset is taken from the catalog entry the user picked (the lookup has no
+    exchange). An asset added without the catalog has none; the title line then leaves it out.
+P6  A day with a missing session (holiday) or a short day needs no special code: candles that
+    are not there are not drawn, and the next trading day follows directly on the axis.
+```
+
+---
+
+# Questions for the Owner
+
+```text
+Q1  Development data: may the agent subscribe five symbols on the Pi's Downloader under the client
+    `tradeviewer-dev` (XETR:SAP, NASDAQ:AAPL, NYSE:BRK.B, AMEX:SPY and a Xetra ETF, history one
+    year on 15m and 1h, complete on 1d and 1w), copy their folders into the frozen copy
+    ~/marketdata (read only on the Pi), and end the subscriptions when the epic is done?
+    Recommended: yes. Without it there are no current tradingview files to develop against.
+Q2  Small real files (a few days of SAP and AAPL per timeframe, some kB) as test fixtures in the
+    repository? Recommended: yes; tests never read ~/marketdata.
+```
