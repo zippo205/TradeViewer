@@ -122,7 +122,7 @@ rules.
 ```text
 Features/
 ├── Assets            symbol list, add, history, remove (AS2-AS5)
-├── MarketData        candles, current candle, import, sync status, gaps (MD1-MD8)
+├── MarketData        candles, current candle, import, sync status, gaps (MD1-MD9)
 ├── Watchlists        the five fixed lists, order, row figures (AS1, AS6)
 ├── ChartSettings     settings per asset (CP2): indicators, "drawings hidden" (DR6); indicator templates (IN2)
 ├── Indicators        calculation requests (IN1)

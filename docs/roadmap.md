@@ -19,6 +19,7 @@ its converted expert scenarios; the Test-Run Viewer needs the test-run files EWT
 | Watchlists | done (2026-11-16) |
 | Drawing Tools | done (2026-11-17) |
 | Symbol Catalog | done (2026-11-17) |
+| Stocks and ETFs | open |
 | Test-Run Viewer | open |
 | Indicators | done (2026-11-18) |
 | Downloader Monitoring | done (2026-11-18) |
@@ -38,12 +39,8 @@ Starts when EWTS provides its required interface.
 
 Not planned; each needs a specification change first.
 
-- Stocks and ETFs: the Downloader provides US and Xetra stocks and ETFs through `tradingview`,
-  its stock source (since 2026-12-16; docs/knowledge/downloader-interface.md, TradingView).
-  TradeViewer needs the header format, exchange sessions in two time zones, the currency of an
-  asset, and daily and weekly candles (also the current one, MD8) taken from their own files,
-  never built from intraday ones. No 4h, although tradingview delivers it (decision 0015). Then
-  the picker offers `tradingview`
+- Scenarios of stocks and ETFs: wait for an agreement with EWTS on the timeframes of their
+  levels (decision 0016)
 - Forex and commodities: Forex is prepared at the Downloader and switched off (built 4h from 1h,
   MD3); commodities wait for their asset class at the Downloader
 - Walk Forward runs (when EWTS provides them)

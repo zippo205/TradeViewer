@@ -71,10 +71,13 @@ Every requirement has an id. The backlog refers to these ids.
   catalog while the user types and says when more symbols match than are shown. The symbol
   picked is looked up at the Downloader first, which shows its tick size, session and earliest
   dates and confirms it; if the Downloader does not know it, the asset is rejected with the
-  Downloader's message. Only sources TradeViewer can chart are offered: binance, until stocks,
-  ETFs and forex can be charted. Without the Downloader, the symbols come from a fixed list per
-  source that is part of TradeViewer (binance, with the symbols of the Downloader's frozen copy).
-  An asset keeps its ticker at the source, which can differ from its symbol.
+  Downloader's message. Each symbol found shows its exchange and currency when it has them
+  (`sap` finds NYSE:SAP in USD and XETR:SAP in EUR). Only sources TradeViewer can chart are
+  offered: binance (crypto) and tradingview (stocks and ETFs of US exchanges and Xetra; decision
+  0016). Without the Downloader, the symbols come from a fixed list per source that is part of
+  TradeViewer (binance, with the symbols of the Downloader's frozen copy); tradingview has none,
+  so stocks and ETFs are added while the Downloader is reachable. An asset keeps its ticker at
+  the source, which can differ from its symbol.
 - **AS3** Adding an asset subscribes it at the Downloader with all timeframes of the source
   that the asset has (MD3: no 4h for an asset with exchange hours) and the default history,
   which the user sets once in the settings (initially: 1d and 1w complete, 4h two years, 1h one
@@ -86,10 +89,11 @@ Every requirement has an id. The backlog refers to these ids.
   switched off at EWTS if it was on (EW3), its subscription at the Downloader ends, and its
   candles, drawings and chart settings are deleted. TradeViewer asks for confirmation first and says
   what will be deleted.
-- **AS6** A watchlist row shows the last close with its time, the change against the previous
-  daily close in percent (the day in UTC for crypto), a warning mark when a file of the asset
-  was not imported (MD6), and a mark when EWTS analyses it. Gaps are not shown in the row but in
-  the chart (MD4).
+- **AS6** A watchlist row shows the last close with its time and the asset's currency (when it has
+  one), the change against the previous daily close in percent (the day in UTC for crypto; for an
+  asset with exchange hours the close of the previous trading day in its 1d file), a warning mark
+  when a file of the asset was not imported (MD6), and a mark when EWTS analyses it. Gaps are not
+  shown in the row but in the chart (MD4).
 - **AS7** The assets of the workspace are the truth. At every start and after a restore of a
   backup (WS3) TradeViewer brings the rest in line with them: at the Downloader it subscribes
   the assets that have no subscription of TradeViewer and ends its subscriptions of symbols that
@@ -107,7 +111,10 @@ Every requirement has an id. The backlog refers to these ids.
   for new data when the Downloader is expected to have written it (after each closed candle of
   the asset's smallest timeframe) and repeats the check in short intervals until the data is
   there. There is no live price: a closed candle shows after the Downloader has written it, up
-  to about one update cycle later (15 minutes).
+  to about one update cycle later (15 minutes). For an asset with exchange hours TradeViewer
+  checks only during its trading hours and until the trading day counts as over (30 minutes
+  after the close), then once more for the day's 1d candle; not at night, at weekends or on
+  holidays. Its data comes about 15 minutes late from the source.
 - **MD3** A chart offers the timeframes the Downloader holds for the asset. For an asset that
   trades around the clock or through the week (crypto, Forex), a timeframe the source does not
   provide is built from the largest fitting one, aligned to its trading week. An asset with
@@ -129,14 +136,21 @@ Every requirement has an id. The backlog refers to these ids.
   from the closed candles of the smallest timeframe since the last closed candle (open of the
   first, high and low over all, close of the last, volume summed). It is marked as in progress,
   is replaced by the Downloader's closed candle as soon as that exists, and is never stored or
-  used by EWTS. It can be incomplete when candles of the period are missing.
+  used by EWTS. It can be incomplete when candles of the period are missing. For an asset with
+  exchange hours the current 1d and 1w candle has no volume, and its close can differ from the
+  Downloader's candle (decision 0016).
+- **MD9** For an asset with exchange hours, daily and weekly candles are always the Downloader's
+  own (its 1d and 1w files), never built from intraday candles: the source's daily candle
+  includes what the intraday ones do not (Xetra's closing auction, the volume of all venues).
+  Prices are in the asset's currency.
 
 ### 4.3 Chart
 
 - **CH1** Candlestick chart with a time scale, a price scale (linear or logarithmic), crosshair
   with values of the candle below it, zoom and pan. Candles are the only chart type. The price
   scale sits on the right, fits the visible candles automatically (reset after a manual
-  change) and has the precision of the asset's tick size.
+  change) and has the precision of the asset's tick size. The chart's title line names the
+  asset, its source and, when it has them, its exchange and currency.
 - **CH2** Volume as a histogram below the candles.
 - **CH3** Changing the timeframe of a chart keeps the number of visible candles and the
   anchor: at the latest candles the chart stays there, scrolled back it keeps the same time in
@@ -429,11 +443,12 @@ copied by hand to the development machine, where EWTS's code is adjusted against
   the lower levels, never on a higher one. The user hides and shows each level; the choice stays
   while stepping through scenarios.
 - **SC22** The tool rail of the chart page has a tool "scenario from a range", shown when the
-  scenario folder can be written and usable on 1d and 4h only, the two context timeframes. The
-  user drags across the chart to select a time range (shown as a band while dragging; Escape
-  cancels). Letting go opens the scenario editor with the dialog of a new scenario filled in:
-  the asset and the timeframe of the chart as asset and context, the days of the range as the
-  span. Nothing is created until the user confirms the dialog.
+  scenario folder can be written and the asset has no exchange hours (decision 0016), and usable
+  on 1d and 4h only, the two context timeframes. The user drags across the chart to select a time
+  range (shown as a band while dragging; Escape cancels). Letting go opens the scenario editor
+  with the dialog of a new scenario filled in: the asset and the timeframe of the chart as asset
+  and context, the days of the range as the span. Nothing is created until the user confirms the
+  dialog.
 
 **Test-run viewer**
 

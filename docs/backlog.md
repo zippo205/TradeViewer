@@ -123,6 +123,22 @@ Requirements: DR1, DR2, DR3, DR4, DR5, DR6, NF3
 Depends on: Price Chart
 Outcome: drawings behave the same on every timeframe and are never lost.
 
+## Epic: Stocks and ETFs
+
+Branch: `feature/stock-support`
+
+- Reader of the Downloader's header format (`tradingview`), its file periods and rules
+- Exchange sessions in their time zones; the currency of an asset, stored with it
+- Source `tradingview` in the symbol picker, with exchange and currency; no fixed list
+- Daily and weekly candles from their files; the current 1d and 1w candle without volume
+- Daily change by trading day, checks for new data along the session
+- No 4h for assets with exchange hours, and no scenario tool on their charts
+
+Requirements: AS2, AS6, MD2, MD3, MD8, MD9, CH1, SC22 (decisions 0008, 0009, 0015, 0016)
+Depends on: Symbol Catalog, Downloader Monitoring; the Downloader's source `tradingview`
+Knowledge: docs/knowledge/downloader-interface.md (Header Format, TradingView)
+Outcome: US and Xetra stocks and ETFs are found, added, charted and kept up to date like crypto.
+
 ## Epic: Test-Run Viewer
 
 Branch: `feature/test-run-viewer`
