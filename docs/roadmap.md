@@ -38,10 +38,14 @@ Starts when EWTS provides its required interface.
 
 Not planned; each needs a specification change first.
 
-- Stocks, ETFs, Forex and commodities: the Downloader provides yahoo and tradingview and lists
-  their symbols in its catalog; TradeViewer needs the header format, trading sessions and the
-  timeframes a source lacks (MD3: Forex 4h built from 1h; stocks and ETFs have no 4h, decision
-  0008), and then offers these sources in the picker. Commodities
-  wait for their asset class at the Downloader
+- Stocks and ETFs: the Downloader provides US and Xetra stocks and ETFs through `tradingview`,
+  its stock source (since 2026-12-16; docs/knowledge/downloader-interface.md, TradingView).
+  TradeViewer needs the header format, exchange sessions in two time zones, the currency of an
+  asset, and daily and weekly candles (also the current one, MD8) taken from their own files,
+  never built from intraday ones. Decision 0008 has to be revisited first: it assumed the sources
+  lack 4h, but tradingview delivers it (with a 30-minute 17:00 bar at Xetra). Then the picker
+  offers `tradingview`
+- Forex and commodities: Forex is prepared at the Downloader and switched off (built 4h from 1h,
+  MD3); commodities wait for their asset class at the Downloader
 - Walk Forward runs (when EWTS provides them)
 - Journal and trades of EWTS
